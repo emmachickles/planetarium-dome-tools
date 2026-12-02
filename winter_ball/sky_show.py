@@ -279,6 +279,10 @@ def render(k):
     g = G
     dome, sf = g["dome"], g["sf"]
     t = k / FPS
+    if g.get("meteors_only"):
+        canvas = np.zeros_like(g["bg"])
+        draw_meteors(canvas, k)
+        return ds.finish(canvas, dome)
     canvas = g["bg"].copy()
     lst = g["lst"][k]
 
@@ -376,9 +380,13 @@ def main():
     ap.add_argument("--size", type=int, default=2048)
     ap.add_argument("--still-only", action="store_true")
     ap.add_argument("--workers", type=int, default=24)
+    ap.add_argument("--meteors-only", action="store_true", help="geminids: meteors on black, for compositing over Stellarium")
     args = ap.parse_args()
     setup(args.kind, args.size)
+    G["meteors_only"] = args.meteors_only
     name = {"tonight": "01_tonights_sky_cambridge", "geminids": "02_under_the_geminids"}[args.kind]
+    if args.meteors_only:
+        name = "show_geminid_meteors_layer"
     n = G["n"]
     stills = [int(s * FPS) for s in ((5, 18, 45, 62) if args.kind == "tonight" else (8, 38, 55))]
     if args.still_only:
