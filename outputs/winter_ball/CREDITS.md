@@ -28,3 +28,9 @@ The dome conventions follow Pablo Mercader-Perez's `planetarium-dome-tools`
 so by default it is all rights reserved; none of its code is copied into `winter_ball/`.
 Only the convention (square 180° azimuthal-equidistant master, centre = zenith, top = front)
 was reused, re-implemented from scratch in `winter_ball/domesky.py`.
+
+## Audio (show soundtrack, Dec 2026)
+- Background music: generated for this show (winter_ball/show/ambient.py), no samples.
+- "Juno Listens to Jupiter's Auroras" (Juno Waves, Aug 2016), University of Iowa, CC BY 3.0. https://space.physics.uiowa.edu/juno/audio/201608/jno-bKOM-16-240.html  (NASA/JPL-Caltech/SwRI/Univ. of Iowa)
+- "Juno Records Jupiter's Bow Shock" (Juno Waves, Jun 2016), University of Iowa, CC BY 3.0. https://space.physics.uiowa.edu/juno/audio/201606/jno-bshock-16-176-0700-0900-blk.html
+- "The Eerie Sounds of Saturn's Radio Emissions" (Cassini RPWS, 2003), University of Iowa, CC BY 3.0. https://space.physics.uiowa.edu/space-audio/cassini/SKR1
