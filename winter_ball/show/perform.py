@@ -98,8 +98,10 @@ def act2c():
 
 
 PC = 3.0857e16; KPC = 1e3 * PC; MPC = 1e6 * PC
-SURVEYS = ['SloanDigitalSkySurvey', '2MASS', '6dF', '2dF', 'TullyGalaxies', 'TullyGalaxiesImages', 'Abell', 'Quasars']
+# 2dF dropped (Dec 2): its narrow, dense survey wedges show as a bright cyan stripe
+SURVEYS = ['SloanDigitalSkySurvey', '2MASS', '6dF', 'TullyGalaxies', 'TullyGalaxiesImages', 'Abell', 'Quasars']
 def surveys(alpha):
+    lua("openspace.setPropertyValueSingle('Scene.2dF.Renderable.Enabled', false)")
     for n in SURVEYS:
         lua(f"openspace.setPropertyValueSingle('Scene.{n}.Renderable.Enabled', {'true' if alpha > 0.002 else 'false'})")
         lua(f"openspace.setPropertyValueSingle('Scene.{n}.Renderable.Opacity', {alpha:.4f})")
