@@ -81,7 +81,7 @@ def act2c():
     lua("openspace.time.setPause(true)"); lua("openspace.time.setTime('2026 DEC 04 18:30:00')"); time.sleep(1)
     # Jupiter is at Io-frame lon 0; Sun at ~lon 190 now, so sit on the anti-Jupiter side, a little off-axis
     def io(s):
-        r = RIO * 16 * (9 / 16) ** ease(s)
+        r = RIO * 9 * (5 / 9) ** ease(s)
         lon = math.radians(200 - 8 * ease(s))
         return nav('Io', [r * math.cos(lon), r * math.sin(lon), 0.08 * r], Z)
     lua(f"openspace.navigation.setNavigationState({io(0)})"); time.sleep(3)
@@ -92,7 +92,7 @@ def act2c():
     slon, slat = sun_lonlat('Saturn')
     clat = -25.0 if slat < 0 else 25.0
     def sat(s): return nav('Saturn', sph(clat * (1 - 0.25 * ease(s)), slon + 35 - 20 * ease(s), RS * 4.0 * (2.6 / 4.0) ** ease(s)), Z)
-    path(sat(0), 25)
+    path(sat(0), 12)
     stream(15, sat)
 
 
@@ -148,7 +148,7 @@ def act3b():
     def fade(s):
         r = r0 * (4e2 * MPC / r0) ** ease(s)
         surveys(float(np.clip((math.log10(r) - math.log10(0.6 * MPC)) / (math.log10(6 * MPC) - math.log10(0.6 * MPC)), 0, 1)))
-    stream2(50, out, fade)
+    stream2(40, out, fade)
     # edge of the map, 400 Mpc -> 3 Gpc (25 s)
     def edge(s): r = 4e2 * MPC * (3e3 / 4e2) ** ease(s); return nav('MilkyWayVolume', [x * r for x in u], [1, 0, 0])
     stream(25, edge)
@@ -161,7 +161,7 @@ def act3b():
     surveys(0)
     home = nav('Earth', sph(CAM_LAT, CAM_LON, RE + 2.0e6), north)
     path(home, 18)
-    stream(8, lambda s: nav('Earth', sph(CAM_LAT, CAM_LON, RE + 2.0e6 * (1 - 0.3 * ease(s))), north))
+    stream(10, lambda s: nav('Earth', sph(CAM_LAT, CAM_LON, RE + 2.0e6 * (1 - 0.3 * ease(s))), north))
 
 if __name__ == "__main__":
     act, rec = sys.argv[1], sys.argv[2]

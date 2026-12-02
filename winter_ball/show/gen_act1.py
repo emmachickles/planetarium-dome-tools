@@ -29,9 +29,9 @@ core.moveToAltAzi(89.99, 0, 0);
 """
 PASSES = {
   "city":  (0, 3900, "core.setBortleScaleIndex(8);"),
-  "dark":  (2400, 5400, "core.setBortleScaleIndex(1);"),
-  "dark2": (5400, 6600, "core.setBortleScaleIndex(1);"),   # Geminids beat (meteor layer composited on top)
-  "lines": (3900, 5400, """core.setBortleScaleIndex(1);
+  "dark":  (2400, 5400, "core.setBortleScaleIndex(1); SolarSystem.setLabelsAmount(0);"),
+  "dark2": (5400, 6600, "core.setBortleScaleIndex(1); SolarSystem.setLabelsAmount(0);"),   # Geminids beat (meteor layer composited on top)
+  "lines": (3900, 5400, """core.setBortleScaleIndex(1); SolarSystem.setLabelsAmount(0);
 ConstellationMgr.setFlagIsolateSelected(true);
 ConstellationMgr.selectConstellation("Orion"); ConstellationMgr.selectConstellation("Taurus"); ConstellationMgr.selectConstellation("Gemini");
 ConstellationMgr.setFlagLines(true); ConstellationMgr.setFlagLabels(true); ConstellationMgr.setFlagArt(true);

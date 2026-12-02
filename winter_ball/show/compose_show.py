@@ -83,15 +83,15 @@ def caption_list(T, starts):
     add("act2b", 26, 52, ["Jupiter: 11 Earths across"])
     add("act2b", 56, 80, ["The Great Red Spot", "a storm wider than Earth"], [WHITE, GOLD])
     add("act2c", 3, 33, ["Io, Jupiter's volcano moon", "passing in front of the giant planet"], [WHITE, GOLD], [100, 84])
-    add("act2c", 42, 72, ["Remember that first 'star'?", "It's Saturn"], [WHITE, GOLD])
+    add("act2c", 37, 60, ["Remember that first 'star'?", "It's Saturn"], [WHITE, GOLD])
     add("act3a", 5, 30, ["Look back: our Sun shrinks", "to just another star"], [WHITE, GOLD])
     add("act3a", 38, 56, ["Back to Orion's sword..."], [BLUE])
     add("act3a", 61, 79, ["The Orion Nebula: a nursery of new stars", "1,300 light-years from home"], [WHITE, GOLD], [96, 84])
     add("act3b", 8, 38, ["Our galaxy, the Milky Way", "about 200 billion suns"], [WHITE, GOLD])
-    add("act3b", 56, 74, ["Every dot here is a galaxy"], [WHITE], [112])
-    add("act3b", 76, 90, ["Galaxies line up into", "walls and filaments: the cosmic web"], [WHITE, GOLD], [100, 86])
-    add("act3b", 93, 113, ["Billions of light-years:", "the edge of the map"], [WHITE, GOLD])
-    add("act3b", 140, 156, ["...and home."], [GOLD], [120])
+    add("act3b", 57, 68, ["Every dot here is a galaxy"], [WHITE], [112])
+    add("act3b", 69, 80, ["Galaxies line up into", "walls and filaments: the cosmic web"], [WHITE, GOLD], [100, 86])
+    add("act3b", 83, 103, ["Billions of light-years:", "the edge of the map"], [WHITE, GOLD])
+    add("act3b", 139, 150, ["...and home."], [GOLD], [120])
     return C
 
 _cache = {}
