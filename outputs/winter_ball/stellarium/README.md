@@ -22,6 +22,32 @@ convention**:
 | `B_jupiter_from_io.mp4` | 75 s | **"A day on Io"**: the observer stands on Io at the point that always faces Jupiter, so Jupiter hangs at the zenith (~19° across). One full Io orbit (42.46 h, Dec 5 00:30 UT onward) in 75 s: Jupiter spins four times, goes from full through crescent to new as the Sun crosses the sky, the Sun passes behind Jupiter (Io in eclipse) and Europa, Ganymede and Callisto drift by. No atmosphere, no landscape, no labels. Front has no meaning here; the Sun's path runs across the dome. |
 | `C_constellation_art_winter.mp4` | 75 s | Constellation art + stick figures + names (Stellarium's default "Modern" Western sky culture, art by Johan Meuris) over Cambridge, **9:00 pm Dec 4 to 2:00 am Dec 5 EST** (240x). Orion, Taurus, Gemini, Auriga and Canis Major climb from the east into the south; Pegasus and Andromeda set in the west; Jupiter (rises 9:53 pm) and Mars (10:23 pm) come up in the east. Atmosphere, landscape, Milky Way, N/E/S/W on. **Front = south.** |
 
+## Long versions (240 s)
+
+Same settings, orientation (front = south at top, E at image right), 1.5 s fades, encode and
+licences as the 75 s loops; only the time span and speed differ, so the motion is slower.
+Previews in `preview/*_long_preview_1080.mp4`, middle frames in `stills/*_long_f03600.png`,
+and a second contact sheet `contact_sheet_long.jpg`.
+
+| File | Length | Span | Speed |
+|------|--------|------|-------|
+| `A_sunset_to_night_cambridge_long.mp4` | 240 s | Dec 4, 4:15 pm to 9:00 pm EST | ~71x (75 s version: ~156x) |
+| `B_jupiter_from_io_long.mp4` | 240 s | one Io orbit (42.46 h) from Dec 5 00:30 UT | ~637x; Jupiter turns once a minute (75 s version: ~2040x) |
+| `C_constellation_art_winter_long.mp4` | 240 s | Dec 4 7:00 pm to Dec 5 5:00 am EST | 150x (75 s version: 240x) |
+
+Notes on the long versions:
+- No azimuth drift was added. The sky turns 71° (A), 150° (C) and a full 360° (B, as Io
+  orbits) during the movie, so no scene sits still. A drift would also move "front = south"
+  in A and C away from the convention shared with the other loops.
+- A: the sky looks fully dark from about 30% in (5:40 pm; astronomical twilight ends 5:52 pm),
+  so the last ~2.5 min are a slowly turning night sky with the Milky Way (it turns ~45° in
+  that time) while Saturn sinks toward the southwest. If that feels too static on the dome,
+  use the 75 s version or trim the long one. Jupiter rises only at 9:53 pm, after the end.
+- C: Venus rises in the east at 3:17 am and the waning Moon (13% lit) at 3:46 am, so both
+  appear at the east edge in the last ~40 s. Morning twilight starts at 5:17 am, after the end.
+- Rebuild: `python3 winter_ball/stellarium/gen.py --long`, then `render.sh` and `encode.sh`
+  on `{a,b,c}_long` as above.
+
 ## Simplifications / honest caveats
 
 - **Light pollution:** A and C use Bortle class 3 (rural sky) so that the Milky Way shows.

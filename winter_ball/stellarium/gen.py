@@ -1,6 +1,6 @@
 """Generate Stellarium .ssc scripts for the winter_ball Stellarium dome loops.
 
-Usage: python3 gen.py [a b c]  -> ~/opt/stellarium/scripts/{a,b,c}.ssc
+Usage: python3 gen.py [a b c] [--long]  -> ~/opt/stellarium/scripts/{a,b,c}[_long].ssc
 Then: render.sh ~/opt/stellarium/scripts/a.ssc a ; encode.sh <framedir> <name>
 """
 import sys
@@ -43,8 +43,10 @@ core.output("DONE " + core.getDate());
 }} catch (e) {{ core.output("ERR " + e); }}
 core.quitStellarium();
 """
-N = 75 * FPS  # 75 s
+LONG = "--long" in sys.argv
+N = (240 if LONG else 75) * FPS  # 75 s loops; --long gives the 240 s versions
 F = "/home/echickle/opt/stellarium/scratch/frames"
+SUF = "_long" if LONG else ""
 earth = r"""
 core.setObserverLocation(-71.09, 42.36, 10, 0, "Cambridge MA", "Earth");
 LandscapeMgr.setCurrentLandscapeID("guereins", 0);
@@ -56,9 +58,9 @@ core.setBortleScaleIndex(3);
 core.moveToAltAzi(89.99, 0, 0);
 """
 movies = {
- # a: sunset 16:15 EST -> 19:30 EST Dec 4 2026 (21:15 -> 00:30 UTC)
+ # a: sunset 16:15 EST -> 19:30 EST (long: -> 21:00 EST) Dec 4 2026 (21:15 -> 00:30 UTC)
  "a": script("sunset", earth + 'ConstellationMgr.setFlagLines(false);\nConstellationMgr.setFlagLabels(false);\nConstellationMgr.setFlagArt(false);\nMilkyWay.setIntensity(1.3);',
-             "2026-12-04T21:15:00", 195*60/(N-1), N, F + "/a"),
+             "2026-12-04T21:15:00", (285 if LONG else 195)*60/(N-1), N, F + "/a" + SUF),
  # b: one full Io orbit (42.46 h), Jupiter overhead
  "b": script("io", r"""
 core.setObserverLocation(0, 0, 0, 0, "Io sub-Jupiter point", "Io");
@@ -72,17 +74,17 @@ ConstellationMgr.setFlagArt(false);
 core.setBortleScaleIndex(1);
 SolarSystem.setFlagLabels(false);
 core.moveToAltAzi(89.99, 0, 0);
-""", "2026-12-05T00:30:00", 42.459*3600/N, N, F + "/b"),
- # c: constellation art, 21:00 EST Dec 4 -> 02:00 EST Dec 5 (02:00 -> 07:00 UTC Dec 5)
+""", "2026-12-05T00:30:00", 42.459*3600/N, N, F + "/b" + SUF),
+ # c: constellation art, 21:00 EST Dec 4 -> 02:00 EST Dec 5 (long: 19:00 -> 05:00 EST)
  "c": script("art", earth + r"""
 ConstellationMgr.setFlagLines(true);
 ConstellationMgr.setFlagLabels(true);
 ConstellationMgr.setFlagArt(true);
 ConstellationMgr.setArtIntensity(0.28);
 ConstellationMgr.setFontSize(30);
-""", "2026-12-05T02:00:00", 5*3600/(N-1), N, F + "/c"),
+""", "2026-12-05T00:00:00" if LONG else "2026-12-05T02:00:00", (10 if LONG else 5)*3600/(N-1), N, F + "/c" + SUF),
 }
-which = sys.argv[1:] or list(movies)
+which = [a for a in sys.argv[1:] if not a.startswith("--")] or list(movies)
 for k in which:
     s = movies[k]
-    open(f"/home/echickle/opt/stellarium/scripts/{k}.ssc", "w").write(s)
+    open(f"/home/echickle/opt/stellarium/scripts/{k}{SUF}.ssc", "w").write(s)
