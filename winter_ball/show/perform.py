@@ -79,6 +79,7 @@ def act2b():
 def act2c():
     """Io crossing in front of a full Jupiter (Sun behind the camera at this time), then Saturn (~75 s)"""
     lua("openspace.time.setPause(true)"); lua("openspace.time.setTime('2026 DEC 04 18:30:00')"); time.sleep(1)
+    surveys(0)
     # Jupiter is at Io-frame lon 0; Sun at ~lon 190 now, so sit on the anti-Jupiter side, a little off-axis
     def io(s):
         r = RIO * 9 * (5 / 9) ** ease(s)
