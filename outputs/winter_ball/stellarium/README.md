@@ -109,3 +109,8 @@ Same as `../README.md`: the masters use the front-at-top, east-at-image-right co
 of the hand-built loops, which matches the `--mirror` output of `flat_to_dome.py`. If
 `00_orientation_test.mp4` shows mirror writing on the real dome, flip these the same way
 (`ffmpeg -vf hflip`). For movie B there is no front, but the same flip applies.
+
+## v2 (Dec 1 evening)
+- More visible stars: Bortle 1 sky, StelSkyDrawer absolute star scale 1.6, relative 1.25 (about 3-4x more stars seen at dome size). Files `*_long_v2.mp4`.
+- Sunset (A) and constellation art (C) now use a custom "Harvard Bridge" landscape: MIT/Cambridge to the north, Back Bay to the SSE, open river to the west where the sun sets. Building heights exaggerated about 2x so they read on the dome.
+- Landscape photo credits (CC BY-SA 4.0): "Cambridge skyline November 2016 panorama" and "Boston skyline from Cambridge November 2015 panorama 1" by King of Hearts, Wikimedia Commons. Sky removed and composited into a 360-degree panorama. The composite is a derivative and is likewise CC BY-SA 4.0.
