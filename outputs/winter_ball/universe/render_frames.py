@@ -15,6 +15,7 @@ def ramp(d, lo, hi):  # 0 at d<=lo, 1 at d>=hi, log-smooth
     t = min(1, max(0, t)); return t*t*(3-2*t)
 def nshots(): return len(glob.glob(os.path.join(shotdir, '*.png')))
 for i in range(N):
+    if os.path.exists(os.path.join(out, f"f{i:05d}.png")): continue   # resume after a crash
     s = i / (N - 1); s = s*s*(3-2*s)                       # ease in/out
     d = d0 * (d1/d0) ** s
     a = ramp(d, 3e21, 3e22)
