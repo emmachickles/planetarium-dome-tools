@@ -393,7 +393,7 @@ def act3a6():
     ax = unit(np.cross(u, [0, 0, 1]))
     def rot(x, ang):    # rotate x around ax
         return x * math.cos(ang) + np.cross(ax, x) * math.sin(ang) + ax * (ax @ x) * (1 - math.cos(ang))
-    def ori_v(d, ang=0.0): return "{Anchor='OrionNebulaModel', Position=%s, Up={0,0,1}}" % v(rot(u, ang) * d * PC)   # anchor frame, as act3a
+    def ori_v(d, ang=0.0): return "{Anchor='OrionNebulaModel', ReferenceFrame='Root', Position=%s, Up={0,0,1}}" % v(rot(u, ang) * d * PC)   # Root: the model node's own frame is scaled
     path(ori_v(40), 22)
     stream(26, lambda s: ori_v(40 * (1.25 / 40) ** ease(s)))
     stream(18, lambda s: ori_v(1.25 * (1.1 / 1.25) ** ease(s), math.radians(35) * ease(s)))
