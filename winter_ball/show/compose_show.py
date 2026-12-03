@@ -59,13 +59,27 @@ def act0(f):
     return img
 
 # ---------------- OpenSpace parts ----------------
-R6B = "--r6b" in sys.argv   # rough cut 6b: Orion Nebula part re-rendered with a 90 deg orbit (frames in act3a7, same length, same name)
-PDIR = {"act3a6": "act3a7"} if R6B else {}
+R6B = "--r6b" in sys.argv   # rough cut 6b: re-rendered parts swapped in under the old part names (captions/pullback keyed on names)
+def _nf(d): return len(glob.glob(f"{OSF}/{d}/f*.png"))
+PDIR, KEEP = {}, {}            # part name -> frame dir; part name -> frame count to keep (= the old part's, so timing is unchanged)
+if R6B:
+    # smooth-glide re-renders (no createPath whips); fall back to the rough 6 dirs if a re-render is missing/short
+    for old_, new_ in [("act2a6", "act2a7"), ("act2b4", "act2b7"), ("act2c6", "act2c8"), ("act3a6", "act3a8")]:
+        if _nf(new_) >= 0.98 * _nf(old_): PDIR[old_] = new_
+    if "act3a6" not in PDIR and _nf("act3a7") >= _nf("act3a6"): PDIR["act3a6"] = "act3a7"
+    for n in PDIR: KEEP[n] = _nf(n)
+MOONS = R6B and "--no-moons" not in sys.argv and _nf("act2c9") > 0      # smooth moon tour (perform.py act2c9)
+if MOONS: PDIR["act2c7"] = "act2c9"
+try:
+    _L = open("/home/echickle/opt/openspace/act2c9_times.txt").read().split("\n")
+    SAT7 = float(_L[0]) + 0.3 - 3.3                       # Saturn glide start vs act2c6's path start (part time)
+    VIS7 = [float(x) for x in _L[1].split()]              # part times when the Europa / Ganymede / Callisto visits start
+except (OSError, IndexError, ValueError): SAT7, VIS7 = 0.0, [15.0, 29.3, 43.6]
 def osparts(names):
     parts = []
     for n in names:
-        fs = sorted(glob.glob(f"{OSF}/{PDIR.get(n, n)}/f*.png"))
-        if fs: parts.append((n, len(fs)))
+        k = _nf(PDIR.get(n, n))
+        if k: parts.append((n, KEEP.get(n, k)))
     return parts
 
 R4 = "--r4" in sys.argv or "--r6" in sys.argv
@@ -82,28 +96,45 @@ def pullback(im, f, k):
     z = np.zeros_like(im); z[o:o + n, o:o + n] = cv2.resize(im, (n, n), interpolation=cv2.INTER_AREA)
     return z * (1.0 - 0.9 * sm(f, f0 + 0.45 * L, k - 1))
 
+WARM = np.float32([0.72, 0.88, 1.0]) / 0.897      # BGR warm white with the luminance of white
+def warm_galaxies(im, t):
+    """rough 6b: act3b6's survey points use rainbow colour maps (Emma: "they don't look like galaxies").
+    From the cosmic web until the galaxies fade on the way home (act3b6 part time ~70-134 s), pull colours towards a warm
+    white of the same luminance (85%), keeping brightness so the filaments still read."""
+    w = 0.85 * float(sm(t, 60.0, 62.0) * (1 - sm(t, 131.0, 136.0)))
+    if w <= 0: return im
+    L = im @ np.float32([0.114, 0.587, 0.299])
+    return im * (1 - w) + (L[..., None] * WARM) * w
+
 def build_timeline(acts):
     """list of (name, nframes, getter); consecutive parts overlap by XF frames (crossfade)"""
     T = []
     if R6 and 1 in acts: T.append(("act0", A0, act0))
     if 1 in acts: T.append(("act1", A1, act1))
     names = []
-    if 2 in acts: names += (["act2a6", "act2b4", "act2c6"] if R6 else ["act2a", "act2b4", "act2c4"]) if R4 else ["act2a", "act2b", "act2c"]
+    if 2 in acts: names += (["act2a6", "act2b4", "act2c7" if MOONS else "act2c6"] if R6 else ["act2a", "act2b4", "act2c4"]) if R4 else ["act2a", "act2b", "act2c"]
     if 3 in acts: names += ["act3a6", "act3b6"] if R6 else ["act3a", "act3b"]
-    for n, k in osparts(names):
-        g = (lambda d: lambda f: rd(f"{OSF}/{d}/f{f:05d}.png"))(PDIR.get(n, n))
+    parts = osparts(names)
+    if R6B and GAL_N and any(n == "act3b6" for n, k in parts):   # act3b6[0:cut+X2] -> galaxy fly-through -> act3b6[RES:]
+        i = [n for n, k in parts].index("act3b6"); k = parts[i][1]
+        parts[i:i + 1] = [("act3b6", HCUT + HXF), ("act3t", GAL_N), ("act3b6b", k - RES)]
+    for n, k in parts:
+        g = (lambda d, m: lambda f: rd(f"{OSF}/{d}/f{min(f, m - 1):05d}.png"))(PDIR.get(n, n), _nf(PDIR.get(n, n)))   # hold the last frame if a re-render is a few frames short
         if R6 and n == "act3a6": g = (lambda g, k: lambda f: pullback(g(f), f, k))(g, k)
+        if n == "act3b6b": g = (lambda f: warm_galaxies(rd(f"{OSF}/act3b6/f{f + RES:05d}.png"), (f + RES) / FPS))   # rejoin the way out at ~9 Mpc
         if R6 and n == "act3b6": g = (lambda g: lambda f: g(f) * (0.15 + 0.85 * sm(f, 0, 3.5 * FPS)) if f < 3.5 * FPS else g(f))(g)
         T.append((n, k, g))
     starts, t = [], 0
     for i, (n, k, g) in enumerate(T):
-        starts.append(t); t += k - (XF if i < len(T) - 1 else 0)
+        starts.append(t); t += k - (xf_into(T[i + 1][0]) if i < len(T) - 1 else 0)
     return T, starts, t
+def xf_into(n): return HXF if n in ("act3t", "act3b6b") else XF   # crossfade length into part n (frames)
 
 # ---------------- captions (global seconds; adjusted to part starts at runtime) ----------------
 GOLD, WHITE, BLUE = (255, 214, 140), (245, 245, 250), (170, 205, 255)
 def caption_list(T, starts):
     s0 = {n: starts[i] / FPS for i, (n, k, g) in enumerate(T)}
+    klen = {n: k / FPS for n, k, g in T}
     C = []
     R6MAP = {"act2a": "act2a6", "act2c4": "act2c6", "act3a": "act3a6", "act3b": "act3b6"}
     def m3b(t):   # act3b -> act3b6 time (out 40->52 s, edge 25->32 s)
@@ -117,6 +148,11 @@ def caption_list(T, starts):
             if part == "act3a" and a == 61: a, b = 60, 80              # glide is 26 s now
             if part == "act3b": a, b = m3b(a), m3b(b)
             part = R6MAP.get(part, part)
+            if R6B and GAL_N and part == "act3b6" and a * FPS >= HCUT:
+                if a * FPS < RES: return                                   # skipped by the fly-through ("Every dot here is a galaxy")
+                part, a, b = "act3b6b", a - RES / FPS, b - RES / FPS
+            if MOONS and part == "act2c6": part, a, b = "act2c7", a + SAT7, b + SAT7   # Saturn comes after the moon tour
+        if R6B and lines[0] == "...and home." and part in klen: a, b = klen[part] - 12.5, klen[part] - 2.0   # m3b put it past the end
         if part in s0: C.append((s0[part] + a, s0[part] + b, lines, cols or [WHITE] * len(lines), sizes or [104] * len(lines)))
     if R6:
         add("act0", 1, 10, ["Under the Geminids", "MIT Astrophysics Winter Ball"], [WHITE, GOLD], [128, 88], r6=True)
@@ -130,6 +166,14 @@ def caption_list(T, starts):
             a = HL0_T0 + i * HL0_DT + 0.8
             add("act0", a, a + 7.6, [l1, l2], [BLUE, WHITE], [110, 84], r6=True)
         add("act1", 2, 11, ["Earlier this evening..."], [GOLD], [110], r6=True)
+        if MOONS:   # moon tour (act2c7): Io 0-9 s, Europa ~15-23, Ganymede ~29-38, Callisto ~44-52, Saturn path from 52 s
+            add("act2c7", 1.5, 9.5, ["Jupiter's four big moons:", "Io, Europa, Ganymede, Callisto"], [WHITE, GOLD], [100, 84], r6=True)
+            for v0, (l1, l2, sz) in zip(VIS7, [("Europa", "an ocean hidden under the ice", 110),
+                                                ("Ganymede: the biggest moon", "larger than the planet Mercury", 104),
+                                                ("Callisto", "the most cratered world we know", 110)]):
+                add("act2c7", v0 - 1.5, v0 + 8.0, [l1, l2], [BLUE, WHITE], [sz, 84], r6=True)
+        if R6B:
+            for a, b, l1, l2 in GAL_CAPS: add("act3t", a, b, [l1, l2], [WHITE, GOLD], [100, 84], r6=True)
         add("act3a6", 84, 99, ["Glowing gas, lit by", "the newborn stars inside it"], [WHITE, GOLD], r6=True)
     add("act1", 2, 12, ["Under the Geminids", "MIT Astrophysics Winter Ball"], [WHITE, GOLD], [128, 88])
     add("act1", 14, 36, ["Sunset over the Charles River", "MIT to the north, Boston to the south"], [WHITE, GOLD], [104, 84])
@@ -190,7 +234,7 @@ def frame(gk):
             x = g(gk - a)
             if img is None: img = x; w0 = a + k - XF
             else:
-                w = sm(gk, a, a + XF)
+                w = sm(gk, a, a + xf_into(n))
                 img = img * (1 - w) + x * w
     if img is None: img = np.zeros((S, S, 3), np.float32)
     g = gk / FPS
@@ -223,6 +267,9 @@ if __name__ == "__main__":
     CAPS = caption_list(TL, STARTS)
     for (n, k, g), s in zip(TL, STARTS): print(f"{n:6s} start {s/FPS:7.1f}s  len {k/FPS:6.1f}s")
     print(f"total {TOT/FPS:.1f}s")
+    if R6B:   # for mix_r6b.sh: how much longer Act II got (moon tour) and how much later Saturn arrives
+        k7 = dict((n, k) for n, k, g in TL).get("act2c7", 0)
+        print(f"r6b_audio DL {((k7 - _nf('act2c6')) / FPS) if MOONS else 0.0:.3f} S7 {SAT7 if MOONS else 0.0:.3f}")
     f0 = int(a.start * FPS); f1 = TOT if a.dur <= 0 else min(TOT, f0 + int(a.dur * FPS))
     os.makedirs(OUT, exist_ok=True)
     pc, pk = enc(f"{OUT}/show_clean{a.tag}.mp4"), enc(f"{OUT}/show_captioned{a.tag}.mp4")

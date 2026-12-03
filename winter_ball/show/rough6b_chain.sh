@@ -32,7 +32,7 @@ n=$(ls $F/act3a7 | wc -l)
 for f in $(ls $F/act3a7 | sort | tail -n +$((K+1))); do rm $F/act3a7/$f; done     # trim the extra ~2 s (only in act3a7)
 echo "act3a7 trimmed to $(ls $F/act3a7 | wc -l) frames"
 # 25 s orbit test (part starts at 558.33 s; orbit runs from ~+75 s)
-../../.venv/bin/python compose_show.py --acts 1,2,3 --r6 --r6b --fps60 --start 625 --dur 25 --workers 8 --tag _r6b_orbit_test | grep -v ^frame | tail -1
+../../.venv/bin/python compose_show.py --acts 1,2,3 --r6 --r6b --fps60 --start 605 --dur 25 --workers 8 --tag _r6b_orbit_test | grep -v ^frame | tail -1
 $FF -loglevel error -y -i $S/show_captioned_r6b_orbit_test.mp4 -vf scale=720:720 -c:v libx264 -b:v 2500k -preset medium -movflags +faststart $S/preview/nebula_orbit_test_720.mp4
 echo "ORBITTEST $(date +%H:%M)"
 # wait for the rough 6 compose + finisher to end

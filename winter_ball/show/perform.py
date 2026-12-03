@@ -375,6 +375,316 @@ def act2c6():
     stream(15, sat)
     ck.stop()
 
+def act2c7():
+    """rough 6b: from Io (exactly where act2b4 ends) a quick tour of the four big moons, then Saturn as in act2c6.
+    Io slides across Jupiter's face; Europa, Ganymede and Callisto each get ~8 s with the camera swinging 50 deg round
+    them (sunlit side, Jupiter behind where the lighting allows). Sim time runs at 600x (Jupiter turns in the background),
+    1300x for Saturn. Saturn path starts 48 s later than in act2c6 (51.3 s vs 3.3 s)."""
+    L = open('/home/echickle/opt/openspace/act2b4_end.txt').read().split("\n")
+    tend = float(L[0]); ax = unit([float(x) for x in L[1].split()])
+    lua("openspace.time.setPause(true)"); settime(tend); time.sleep(1); surveys(0)
+    def io_rel(): return wp('Io') - wp('Jupiter')
+    def io_cam(r_io, a_deg):
+        u = unit(io_rel()); sdir = unit(wp('Sun') - wp('Jupiter')); w = unit(sdir - (sdir @ u) * u)
+        a = math.radians(a_deg); return io_rel() + r_io * RIO * (math.cos(a) * u + math.sin(a) * w)
+    lua(f"openspace.navigation.setNavigationState({navR('Io', io_cam(5, 9) - io_rel(), ax, aim='Jupiter')})"); time.sleep(3)
+    Rs = wr('Saturn'); RS = 58232e3
+    slon, slat = sun_lonlat('Saturn'); clat = -25.0 if slat < 0 else 25.0
+    def W(x): return Rs.T @ np.array(x, float)
+    def sat(s): return navR('Saturn', W(sph(clat * (1 - 0.25 * ease(s)), slon + 35 - 20 * ease(s), RS * 4.0 * (2.6 / 4.0) ** ease(s))), W(Z))
+    def axrot(x, ang): return x * math.cos(ang) + np.cross(ax, x) * math.sin(ang) + ax * (ax @ x) * (1 - math.cos(ang))
+    MOONS = [('Europa', 1560.8e3), ('Ganymede', 2634.1e3), ('Callisto', 2410.3e3)]
+    def moon_base(m):
+        out = unit(wp(m) - wp('Jupiter')); sdir = unit(wp('Sun') - wp(m))
+        b = unit(out + 1.2 * sdir)                  # Jupiter behind the moon, but keep the moon well lit
+        if b @ sdir < 0.45: b = unit(0.3 * out + sdir)
+        return unit(b - (b @ ax) * ax * 0.7)        # stay near the equatorial plane (Up = Jupiter's axis)
+    def mstate(m, rm, b, s): return navR(m, axrot(b, math.radians(-25 + 50 * ease(s))) * rm * (3.4 * (2.9 / 3.4) ** ease(s)), ax)
+    lua("openspace.sessionRecording.startRecording()"); time.sleep(0.3)
+    ck = Clock(ramp_clock(tend, [(0.0, 52.0, 600.0), (49.0, 80.0, 1300.0)])); ck.start()
+    # Io: slides across Jupiter's face (the camera swings round it), drifting a little closer
+    stream(9, lambda s: navR('Io', io_cam(5 * (4.2 / 5) ** ease(s), 9 - 44 * ease(s)) - io_rel(), ax, aim='Jupiter'))
+    for m, rm in MOONS:
+        b = moon_base(m)
+        path(mstate(m, rm, b, 0), 6)
+        stream(8, lambda s, m=m, rm=rm, b=b: mstate(m, rm, b, s))
+    path(sat(0), 12)
+    stream(15, sat)
+    ck.stop()
+
+def gal(l, b, d_kpc):
+    """galactic (l, b, distance from the Sun) -> Milky Way node frame in metres (Sun at (-8 kpc, 0, 0), as in act3b)"""
+    la, lo = math.radians(b), math.radians(l)
+    return np.array([-8 * KPC, 0, 0]) + d_kpc * KPC * np.array([math.cos(la) * math.cos(lo), math.cos(la) * math.sin(lo), math.sin(la)])
+M31 = gal(121.17, -21.57, 765.0); M33 = gal(133.61, -31.33, 840.0); VIRGO = gal(283.78, 74.49, 16500.0)   # M87 for the cluster centre
+def mw_world():
+    """MW node frame -> world: x_world = o + Rt @ x"""
+    R = wr('MilkyWayVolume'); R = R / np.linalg.norm(R, axis=1, keepdims=True); return wp('MilkyWayVolume'), R.T
+GAL_LOOK = ["openspace.setPropertyValueSingle('Scene.TullyGalaxies.Renderable.Labels.Enabled', false)"]
+def act3t():
+    """rough 6b: fly through the galaxies. From where act3b6 is cut (22 kpc above the Milky Way, looking down at it):
+    turn to Andromeda and fly to it (M33 nearby), swing past it, turn to the Virgo Cluster and fly 16 Mpc into it with
+    the Tully galaxy images streaming past, slowing and turning at the end. The camera is anchored on the Milky Way node
+    and aimed at a helper node (FlyAim) that only exists while recording."""
+    lua("openspace.time.setPause(true)"); lua("openspace.time.setTime('2026 DEC 05 03:00:00')"); time.sleep(1)
+    surveys(0)
+    for l in GAL_LOOK: lua(l)
+    o, Rt = mw_world()
+    def W(x): return o + Rt @ np.asarray(x, float)
+    lua("openspace.addSceneGraphNode({Identifier='FlyAim', Parent='Root', Transform={Translation={Type='StaticTranslation', Position=%s}}})" % v(W([0, 0, 0])))
+    time.sleep(2)
+    P0 = np.array([-4 * KPC, 0.0, 22 * KPC]); UP = [1, 0, 0]
+    dA = np.linalg.norm(P0 - M31); nA = unit(P0 - M31)
+    ax2 = unit(np.cross(nA, unit(VIRGO - M31)))                 # swing round Andromeda towards the Virgo side
+    def rot(x, a, k):
+        return x * math.cos(a) + np.cross(k, x) * math.sin(a) + k * (k @ x) * (1 - math.cos(a))
+    TA, TB, TC = 14.0, 12.0, 24.0                               # to Andromeda, past it, to Virgo (turns kept under ~8 deg/s)
+    def R(t, a, b):
+        if t <= a: return 0.0
+        if t >= b: return 0.5 * (b - a) + (t - b)
+        x = (t - a) / (b - a); return (b - a) * (x ** 3 - x ** 4 / 2)
+    def cam(t):
+        if t <= TA:
+            return M31 + nA * dA * (110 / (dA / KPC)) ** ease(t / TA)
+        if t <= TA + TB:
+            s = (t - TA) / TB
+            return M31 + rot(nA, math.radians(70) * ease(s), ax2) * 110 * KPC * (55 / 110) ** ease(s)
+        q = M31 + rot(nA, math.radians(70), ax2) * 55 * KPC
+        s = (t - TA - TB) / TC; dV = np.linalg.norm(q - VIRGO); n = unit(q - VIRGO)
+        k = unit(np.cross(n, UP))
+        a0, a1 = TA + TB + 10, TA + TB + TC   # swing 25 deg round the cluster centre over the last 14 s
+        return VIRGO + rot(n, math.radians(25) * R(t, a0, a1) / R(a1, a0, a1), k) * dV * (1200 / (dV / KPC)) ** ease(s)
+    def aim(t, c):
+        dM, dA_, dV = unit(-c), unit(M31 - c), unit(VIRGO - c)
+        if t <= TA: return c + slerp(dM, dA_, ease(t / TA)) * 100 * KPC                  # ~73 deg over 14 s
+        return c + slerp(dA_, dV, ease((t - TA - 1) / (TB + 5))) * 100 * KPC             # Andromeda -> Virgo over 17 s
+    def alpha(t):     # images in quickly; the other surveys (as in act3b6 at ~9 Mpc) come up in the last 8 s
+        return min(1, t / 3.0), ease((t - (TA + TB + TC - 8)) / 7)
+    T = TA + TB + TC
+    lua(f"openspace.navigation.setNavigationState({nav('MilkyWayVolume', P0, UP, aim='FlyAim')})"); time.sleep(3)
+    lua("openspace.sessionRecording.startRecording()"); time.sleep(0.3)
+    t0 = time.time(); last = -1
+    while True:
+        t = min(T, time.time() - t0); c = cam(t)
+        lua("openspace.setPropertyValueSingle('Scene.FlyAim.Translation.Position', %s)" % v(W(aim(t, c))))
+        lua(f"openspace.navigation.setNavigationState({nav('MilkyWayVolume', c, UP, aim='FlyAim')})")
+        if time.time() - last > 0.25 or t >= T:
+            ai, ao = alpha(t); last = time.time()
+            for n in SURVEYS:
+                a = ai if n in ('TullyGalaxiesImages', 'TullyGalaxies') else ao
+                if n == 'TullyGalaxies': a = 0.35 * ai + 0.65 * ao
+                lua(f"openspace.setPropertyValueSingle('Scene.{n}.Renderable.Enabled', {'true' if a > 0.002 else 'false'})")
+                lua(f"openspace.setPropertyValueSingle('Scene.{n}.Renderable.Opacity', {a:.4f})")
+        if t >= T: break
+        time.sleep(1 / HZ)
+
+# ---------- rough 6b: smooth glides instead of pathnavigation.createPath (Emma: "careful of fast swinging") ----------
+# createPath turns the camera to its target in the first ~1-3 s (up to 130 deg/s). glide() moves the camera on a
+# log-distance arc towards the destination while the view direction turns smoothly over the whole move.
+def fly_aim_node():
+    lua("openspace.addSceneGraphNode({Identifier='FlyAim', Parent='Root', Transform={Translation={Type='StaticTranslation', Position={0,0,0}}}})")
+    time.sleep(1)
+def world_of(anchor, pos, up, frame='anchor'):
+    """nav-state position/up (anchor frame, or Root) -> world position / up"""
+    if frame == 'Root': return wp(anchor) + np.asarray(pos, float), unit(up)
+    R = wr(anchor); R = R / np.linalg.norm(R, axis=1, keepdims=True)
+    return wp(anchor) + R.T @ np.asarray(pos, float), unit(R.T @ np.asarray(up, float))
+def glide(T, P0, aim0, up0, dest, end, side=None, turn=(0.0, 1.0)):
+    """T s from world pose (P0, looking at world point aim0, up0) to end() -> (world pos, world aim point, up), all live,
+    around the node `dest`. The camera's distance to dest changes log-linearly (eased), its direction from dest slerps,
+    and the view direction / up slerp over the `turn` fraction of the move."""
+    t0 = time.time(); d_a0 = unit(np.asarray(aim0) - P0)
+    while True:
+        s = min(1.0, (time.time() - t0) / T); e = ease(s); ew = ease((s - turn[0]) / (turn[1] - turn[0]))
+        C = wp(dest); P1, A1, U1 = end()
+        r0, r1 = np.linalg.norm(P0 - C), np.linalg.norm(P1 - C)
+        P = C + slerp(P0 - C, P1 - C, e) * r0 * (r1 / r0) ** e
+        dirn = slerp(d_a0, unit(A1 - P1), ew); up = slerp(up0, U1, ew)
+        lua("openspace.setPropertyValueSingle('Scene.FlyAim.Translation.Position', %s)" % v(P + dirn * max(1e9, 0.5 * np.linalg.norm(P - C))))
+        lua(f"openspace.navigation.setNavigationState({navR('Sun', P - wp('Sun'), up, aim='FlyAim')})")
+        if side: side(s)
+        if s >= 1: break
+        time.sleep(1 / HZ)
+
+def act2a7():
+    """as act2a6, but the turn from looking up to looking down is spread over 32 s (was 24 s), and the swing round to the
+    sunlit side runs over the whole 40 s recession (was 30 s): peak view turn < ~8.5 deg/s"""
+    T0 = j2000('2026 DEC 05 03:00:00'); lua("openspace.time.setPause(true)"); time.sleep(1); surveys(0)
+    Re = wr('Earth')
+    slon, slat = sun_lonlat('Earth')
+    def s6(s):
+        alt = 300 * (2.0e6 / 300) ** ease(s)
+        pitch = math.pi * (1 - ease((s - 0.15) / 0.8))
+        return nav('Earth', sph(CAM_LAT, CAM_LON, RE + alt), north, pitch)
+    lua(f"openspace.navigation.setNavigationState({s6(0)})"); time.sleep(3)
+    lua("openspace.sessionRecording.startRecording()"); time.sleep(0.3)
+    ck = Clock(ramp_clock(T0, [(40.5, 82.0, 2500.0)])); ck.start()
+    stream(40, s6)
+    tlat, tlon = -5.0, slon - 45.0
+    dlon = ((tlon - CAM_LON + 180) % 360) - 180
+    def W(x): return Re.T @ np.array(x, float)
+    def s78(s):
+        t = 40 * s; e = ease(s)
+        r = (RE + 2.0e6) * (1.5e8 / (RE + 2.0e6)) ** ease(t / 30) if t <= 30 else 1.5e8 * (4e9 / 1.5e8) ** ease((t - 30) / 10)
+        return navR('Earth', W(sph(CAM_LAT + (tlat - CAM_LAT) * e, CAM_LON + dlon * e, r)), W(Z))
+    stream(40, s78)
+    ck.stop()
+
+def act2b7():
+    """as act2b4, with the two createPath moves (Earth -> solar-system overview, overview -> Jupiter) replaced by glides"""
+    G = geom4(); S = SEG4; T = clock4(G['T0'], G['Tf']); Rf, n, ax = G['Rf'], G['n'], G['axis']
+    lua("openspace.time.setPause(true)"); settime(G['T0']); time.sleep(1); surveys(0); trails(0)
+    J0, S0 = wp('Jupiter'), wp('Sun'); hs = unit((J0 - S0) - ((J0 - S0) @ n) * n)
+    def overn(s):
+        ang = math.radians(-5 + 10 * s); h2 = hs * math.cos(ang) + np.cross(n, hs) * math.sin(ang)
+        el = math.radians(72); d = 6.5e11 * (1 - 0.08 * s)
+        return d * (math.cos(el) * -h2 + math.sin(el) * n), h2
+    dD = Rf.T @ np.array(sph(GRS_LAT, GRS_LON - 30, 1.0))
+    def jr(lon, r): return Rf.T @ np.array(sph(GRS_LAT, lon, r))
+    for nn in PLANET_TRAILS:
+        lua(f"openspace.setPropertyValueSingle('Scene.{nn}.Renderable.Appearance.LineWidth', 5.0)")
+        lua(f"openspace.setPropertyValueSingle('Scene.{nn}.Renderable.Appearance.EnableFade', false)")
+    fly_aim_node()
+    lua(f"openspace.navigation.setNavigationState({G['earth']})"); time.sleep(3)
+    slon, slat = sun_lonlat('Earth'); tlat, tlon = -5.0, slon - 45.0; dlon = ((tlon - CAM_LON + 180) % 360) - 180
+    PE, UE = world_of('Earth', sph(tlat, CAM_LON + dlon, 4e9), Z)
+    lua("openspace.sessionRecording.startRecording()"); time.sleep(0.3)
+    ck = Clock(T); ck.start()
+    # A: glide from the Earth dot up and out to the overview (time paused); orbits fade in
+    p0, u0 = overn(0)
+    glide(S['A'] + 0.3, PE, wp('Earth'), UE, 'Sun', lambda: (wp('Sun') + p0, wp('Sun'), unit(u0)),
+          side=lambda s: trails(ease((s * (S['A'] + 0.3) - 4) / 8)))
+    trails(1)
+    stream(S['B'], lambda s: navR('Sun', *overn(s)))
+    # C: glide down to Jupiter at 80 R_J (time paused); orbits fade out on the way
+    p1, u1 = overn(1)
+    glide(S['C'] + 0.3, wp('Sun') + p1, wp('Sun'), unit(u1), 'Jupiter', lambda: (wp('Jupiter') + dD * 80 * RJ, wp('Jupiter'), unit(ax)),
+          side=lambda s: trails(1 - ease(s / 0.4)))
+    trails(0)
+    stream(S['D'], lambda s: navR('Jupiter', jr(GRS_LON - 30, RJ * 80 * (6 / 80) ** ease(s)), ax))
+    stream(S['E'], lambda s: navR('Jupiter', jr(GRS_LON - 30 + 22 * ease(s), RJ * 6 * (2.4 / 6) ** ease(s)), ax))
+    stream(S['F'], lambda s: navR('Jupiter', jr(GRS_LON - 8 + 8 * ease(s), RJ * 2.4 * (1.3 / 2.4) ** ease(s)), ax))
+    def io_rel(): return wp('Io') - wp('Jupiter')
+    def io_cam(r_io, a_deg):
+        u = unit(io_rel()); sdir = unit(wp('Sun') - wp('Jupiter')); w = unit(sdir - (sdir @ u) * u)
+        a = math.radians(a_deg); return io_rel() + r_io * RIO * (math.cos(a) * u + math.sin(a) * w)
+    pg = jr(GRS_LON, 1.3 * RJ); rg = np.linalg.norm(pg)
+    def gmove(s):
+        tgt = io_cam(9, 12); rt = np.linalg.norm(tgt)
+        r = rg * (rt / rg) ** ease(min(1, s / 0.6)); d = slerp(pg, tgt, ease(max(0, (s - 0.15) / 0.85)))
+        return navR('Jupiter', d * r, ax)
+    stream(S['G'], gmove)
+    def hio(s): return navR('Io', io_cam(9 * (5 / 9) ** ease(s), 12 - 3 * ease(s)) - io_rel(), ax, aim='Jupiter')
+    stream(S['H'], hio)
+    ck.stop()
+    open('/home/echickle/opt/openspace/act2b7_end.txt', 'w').write(repr(float(c.lua("return openspace.time.currentTime()")['1'])) + "\n" + " ".join(repr(float(x)) for x in ax) + "\n")
+
+def act2c8():
+    """as act2c6 (Io -> Saturn, Saturn turning), but the 12 s createPath is a glide: the view turns from Jupiter to
+    Saturn over the whole 13.3 s instead of whipping round in ~1.3 s. Same length and Saturn timing as act2c6."""
+    L = open('/home/echickle/opt/openspace/act2b7_end.txt').read().split("\n")
+    tend = float(L[0]); ax = unit([float(x) for x in L[1].split()])
+    lua("openspace.time.setPause(true)"); settime(tend); time.sleep(1); surveys(0)
+    fly_aim_node()
+    io = wp('Io') - wp('Jupiter'); u = unit(io); sdir = unit(wp('Sun') - wp('Jupiter')); w = unit(sdir - (sdir @ u) * u)
+    a = math.radians(9); cam = io + 5 * RIO * (math.cos(a) * u + math.sin(a) * w)
+    lua(f"openspace.navigation.setNavigationState({navR('Io', cam - io, ax, aim='Jupiter')})"); time.sleep(3)
+    P0 = wp('Jupiter') + cam
+    Rs = wr('Saturn'); Rs = Rs / np.linalg.norm(Rs, axis=1, keepdims=True); RS = 58232e3
+    slon, slat = sun_lonlat('Saturn'); clat = -25.0 if slat < 0 else 25.0
+    def W(x): return Rs.T @ np.array(x, float)
+    def satp(s): return W(sph(clat * (1 - 0.25 * ease(s)), slon + 35 - 20 * ease(s), RS * 4.0 * (2.6 / 4.0) ** ease(s)))
+    def sat(s): return navR('Saturn', satp(s), W(Z))
+    lua("openspace.sessionRecording.startRecording()"); time.sleep(0.3)
+    ck = Clock(ramp_clock(tend, [(7.0, 34.0, 1300.0)])); ck.start()
+    time.sleep(2)
+    glide(13.3, P0, wp('Jupiter'), ax, 'Saturn', lambda: (wp('Saturn') + satp(0), wp('Saturn'), unit(W(Z))))
+    stream(15, sat)
+    ck.stop()
+
+def act3a8():
+    """as act3a7, but the 22 s createPath from the Sun to Orion is a glide, and the orbit ends at 1.1 pc (was 1.0)"""
+    lua("openspace.time.setPause(true)"); lua("openspace.time.setTime('2026 DEC 05 03:00:00')"); time.sleep(1)
+    surveys(0)
+    lua(f"openspace.setPropertyValueSingle('Scene.OrionNebulaModel.Renderable.AmbientIntensity', {NEB['amb']})")
+    lua(f"openspace.setPropertyValueSingle('Scene.OrionNebulaModel.Renderable.LightSources.Camera.Intensity', {NEB['cam']})")
+    fly_aim_node()
+    d0 = [0.35, -0.6, 0.72]
+    def sun(s): r = 1.5e12 * (3e16 / 1.5e12) ** ease(s); return nav('Sun', [x * r for x in d0], Z)
+    lua(f"openspace.navigation.setNavigationState({sun(0)})"); time.sleep(3)
+    lua("openspace.sessionRecording.startRecording()"); time.sleep(0.3)
+    stream(35, sun)
+    for n in ['OrionNebulaProplydsModel', 'OrionNebulaShocksModel']:
+        lua(f"openspace.setPropertyValueSingle('Scene.{n}.Renderable.Enabled', false)")
+    o = wp('OrionNebulaModel'); su = wp('Sun'); u = (su - o) / np.linalg.norm(su - o)
+    def zrot(x, ang): ca, sa = math.cos(ang), math.sin(ang); return np.array([x[0] * ca - x[1] * sa, x[0] * sa + x[1] * ca, x[2]])
+    def R(t, a, b):
+        if t <= a: return 0.0
+        if t >= b: return 0.5 * (b - a) + (t - b)
+        x = (t - a) / (b - a); return (b - a) * (x ** 3 - x ** 4 / 2)
+    W_ = math.radians(90) / R(44, 16, 30)
+    def dist(t):
+        if t <= 26: return 40 * (1.25 / 40) ** ease(t / 26)
+        return 1.25 * (1.1 / 1.25) ** (R(t, 26, 32) / R(44, 26, 32))
+    def pos(t): return zrot(u, W_ * R(t, 16, 30)) * dist(t) * PC
+    def ori(t): return "{Anchor='OrionNebulaModel', ReferenceFrame='Root', Position=%s, Up={0,0,1}}" % v(pos(t))
+    PS, US = world_of('Sun', [x * 3e16 for x in d0], Z)
+    glide(22.3, PS, wp('Sun'), US, 'OrionNebulaModel', lambda: (wp('OrionNebulaModel') + pos(0), wp('OrionNebulaModel'), np.array([0.0, 0.0, 1.0])))
+    TT = 46.0
+    stream(TT, lambda s: ori(s * TT))
+
+def act2c9():
+    """rough 6b moon tour with smooth glides (replaces act2c7, whose createPaths whipped round at up to 200 deg/s).
+    Io slides across Jupiter (30 deg swing), then glides to Europa, Ganymede and Callisto (8 s each, 36 deg swing round
+    each) and on to Saturn. Each glide lasts long enough that the view turns at <= ~8.5 deg/s at its peak.
+    Writes the Saturn-glide start time (part time, s) to act2c9_times.txt for the captions and the Saturn sound cue."""
+    L = open('/home/echickle/opt/openspace/act2b7_end.txt').read().split("\n")
+    tend = float(L[0]); ax = unit([float(x) for x in L[1].split()])
+    lua("openspace.time.setPause(true)"); settime(tend); time.sleep(1); surveys(0)
+    fly_aim_node()
+    def io_rel(): return wp('Io') - wp('Jupiter')
+    def io_cam(r_io, a_deg):
+        u = unit(io_rel()); sdir = unit(wp('Sun') - wp('Jupiter')); w = unit(sdir - (sdir @ u) * u)
+        a = math.radians(a_deg); return io_rel() + r_io * RIO * (math.cos(a) * u + math.sin(a) * w)
+    lua(f"openspace.navigation.setNavigationState({navR('Io', io_cam(5, 9) - io_rel(), ax, aim='Jupiter')})"); time.sleep(3)
+    Rs = wr('Saturn'); Rs = Rs / np.linalg.norm(Rs, axis=1, keepdims=True); RS = 58232e3
+    slon, slat = sun_lonlat('Saturn'); clat = -25.0 if slat < 0 else 25.0
+    def W(x): return Rs.T @ np.array(x, float)
+    def satp(s): return W(sph(clat * (1 - 0.25 * ease(s)), slon + 35 - 20 * ease(s), RS * 4.0 * (2.6 / 4.0) ** ease(s)))
+    def sat(s): return navR('Saturn', satp(s), W(Z))
+    def axrot(x, ang): return x * math.cos(ang) + np.cross(ax, x) * math.sin(ang) + ax * (ax @ x) * (1 - math.cos(ang))
+    MOONS = [('Europa', 1560.8e3), ('Ganymede', 2634.1e3), ('Callisto', 2410.3e3)]
+    def moon_base(m):
+        out = unit(wp(m) - wp('Jupiter')); sdir = unit(wp('Sun') - wp(m))
+        b = unit(out + 1.2 * sdir)
+        if b @ sdir < 0.45: b = unit(0.3 * out + sdir)
+        return unit(b - (b @ ax) * ax * 0.7)
+    def moff(rm, b, s): return axrot(b, math.radians(-18 + 36 * ease(s))) * rm * (3.4 * (2.9 / 3.4) ** ease(s))
+    def tglide(P0, A0, P1, A1, lo, hi):
+        th = math.degrees(math.acos(np.clip(unit(A0 - P0) @ unit(A1 - P1), -1, 1)))
+        return float(np.clip(1.5 * th / 8.5, lo, hi))
+    lua("openspace.sessionRecording.startRecording()"); time.sleep(0.3)
+    tr0 = time.time(); vis = []
+    ck = Clock(ramp_clock(tend, [(0.0, 200.0, 600.0)])); ck.start()
+    stream(9, lambda s: navR('Io', io_cam(5 * (4.2 / 5) ** ease(s), 9 - 30 * ease(s)) - io_rel(), ax, aim='Jupiter'))
+    P, A, U = wp('Io') + io_cam(4.2, -21) - io_rel(), wp('Jupiter'), ax
+    for m, rm in MOONS:
+        b = moon_base(m)
+        P1 = wp(m) + moff(rm, b, 0)
+        T = tglide(P, A, P1, wp(m), 8.0, 16.0); print(m, "glide", round(T, 1), "s")
+        glide(T, P, A, U, m, lambda m=m, rm=rm, b=b: (wp(m) + moff(rm, b, 0), wp(m), ax))
+        vis.append(time.time() - tr0 + 0.3)
+        stream(8, lambda s, m=m, rm=rm, b=b: navR(m, moff(rm, b, s), ax))
+        P, A, U = wp(m) + moff(rm, b, 1), wp(m), ax
+    ck.stop()
+    ts = time.time() - tr0
+    ck = Clock(ramp_clock(float(c.lua("return openspace.time.currentTime()")['1']), [(0.0, 40.0, 1300.0)])); ck.start()
+    T = tglide(P, A, wp('Saturn') + satp(0), wp('Saturn'), 12.0, 18.0); print("Saturn glide", round(T, 1), "s at", round(ts, 1))
+    glide(T, P, A, U, 'Saturn', lambda: (wp('Saturn') + satp(0), wp('Saturn'), unit(W(Z))))
+    stream(15, sat)
+    ck.stop()
+    open('/home/echickle/opt/openspace/act2c9_times.txt', 'w').write(f"{ts:.2f}\n" + " ".join(f"{x:.2f}" for x in vis) + "\n")
+
 NEB = dict(amb=0.35, cam=0.9)
 def act3a6():
     """as act3a, but the glide ends closer (1.25 pc) and we then orbit 35 deg around the nebula for parallax"""
@@ -459,7 +769,7 @@ def act3b6():
 if __name__ == "__main__":
     act, rec = sys.argv[1], sys.argv[2]
     {"act2a": act2a, "act2b": act2b, "act2c": act2c, "act3a": act3a, "act3b": act3b, "act2b4": act2b4, "act2c4": act2c4,
-     "act2a6": act2a6, "act2c6": act2c6, "act3a6": act3a6, "act3a7": act3a7, "act3b6": act3b6}[act]()
+     "act2a6": act2a6, "act2c6": act2c6, "act3a6": act3a6, "act3a7": act3a7, "act2c7": act2c7, "act3t": act3t, "act2a7": act2a7, "act2b7": act2b7, "act2c8": act2c8, "act3a8": act3a8, "act2c9": act2c9, "act3b6": act3b6}[act]()
     time.sleep(0.5)
     lua(f"openspace.sessionRecording.stopRecording('{rec}', 'Ascii', true)")
     time.sleep(1)
