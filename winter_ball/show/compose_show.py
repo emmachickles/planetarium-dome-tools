@@ -48,12 +48,14 @@ def osparts(names):
         if fs: parts.append((n, len(fs)))
     return parts
 
+R4 = "--r4" in sys.argv      # rough cut 4: solar-system overview, spinning Jupiter, continuous GRS -> Io (act2b4/act2c4)
+
 def build_timeline(acts):
     """list of (name, nframes, getter); consecutive parts overlap by XF frames (crossfade)"""
     T = []
     if 1 in acts: T.append(("act1", A1, act1))
     names = []
-    if 2 in acts: names += ["act2a", "act2b", "act2c"]
+    if 2 in acts: names += ["act2a", "act2b4", "act2c4"] if R4 else ["act2a", "act2b", "act2c"]
     if 3 in acts: names += ["act3a", "act3b"]
     for n, k in osparts(names):
         T.append((n, k, (lambda n: lambda f: rd(f"{OSF}/{n}/f{f:05d}.png"))(n)))
@@ -79,11 +81,19 @@ def caption_list(T, starts):
     add("act2a", 4, 22, ["Let's leave Earth"], [GOLD], [120])
     add("act2a", 26, 44, ["The East Coast at night"])
     add("act2a", 50, 76, ["Everyone you know", "lives on that blue dot"])
-    add("act2b", 4, 22, ["Next stop: Jupiter", "more than 600 million km away"], [WHITE, GOLD], [110, 84])
-    add("act2b", 26, 52, ["Jupiter: 11 Earths across"])
-    add("act2b", 56, 80, ["The Great Red Spot", "a storm wider than Earth"], [WHITE, GOLD])
-    add("act2c", 3, 33, ["Io, Jupiter's volcano moon", "passing in front of the giant planet"], [WHITE, GOLD], [100, 84])
-    add("act2c", 37, 60, ["Remember that first 'star'?", "It's Saturn"], [WHITE, GOLD])
+    if R4:
+        add("act2b4", 16, 25, ["Our solar system from above", "Earth's orbit is the third ring"], [WHITE, GOLD], [100, 84])
+        add("act2b4", 28, 44, ["Next stop: Jupiter", "more than 600 million km away"], [WHITE, GOLD], [110, 84])
+        add("act2b4", 50, 76, ["Jupiter: 11 Earths across", "and a day there lasts just 10 hours"], [WHITE, GOLD], [104, 84])
+        add("act2b4", 96, 118, ["The Great Red Spot", "a storm wider than Earth"], [WHITE, GOLD])
+        add("act2b4", 126, 152, ["Io, Jupiter's volcano moon", "passing in front of the giant planet"], [WHITE, GOLD], [100, 84])
+        add("act2c4", 6, 28, ["Remember that first 'star'?", "It's Saturn"], [WHITE, GOLD])
+    else:
+        add("act2b", 4, 22, ["Next stop: Jupiter", "more than 600 million km away"], [WHITE, GOLD], [110, 84])
+        add("act2b", 26, 52, ["Jupiter: 11 Earths across"])
+        add("act2b", 56, 80, ["The Great Red Spot", "a storm wider than Earth"], [WHITE, GOLD])
+        add("act2c", 3, 33, ["Io, Jupiter's volcano moon", "passing in front of the giant planet"], [WHITE, GOLD], [100, 84])
+        add("act2c", 37, 60, ["Remember that first 'star'?", "It's Saturn"], [WHITE, GOLD])
     add("act3a", 5, 30, ["Look back: our Sun shrinks", "to just another star"], [WHITE, GOLD])
     add("act3a", 38, 56, ["Back to Orion's sword..."], [BLUE])
     add("act3a", 61, 79, ["The Orion Nebula: a nursery of new stars", "1,300 light-years from home"], [WHITE, GOLD], [96, 84])
@@ -139,7 +149,7 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--acts", default="1,2,3"); ap.add_argument("--start", type=float, default=0)
     ap.add_argument("--dur", type=float, default=0); ap.add_argument("--workers", type=int, default=12)
-    ap.add_argument("--tag", default="")
+    ap.add_argument("--tag", default=""); ap.add_argument("--r4", action="store_true")
     a = ap.parse_args()
     acts = [int(x) for x in a.acts.split(",")]
     TL, STARTS, TOT = build_timeline(acts)

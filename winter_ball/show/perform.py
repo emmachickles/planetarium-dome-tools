@@ -166,9 +166,165 @@ def act3b():
     path(home, 18)
     stream(10, lambda s: nav('Earth', sph(CAM_LAT, CAM_LON, RE + 2.0e6 * (1 - 0.3 * ease(s))), north))
 
+# ======================= rough cut 4 (Dec 2 night) =======================
+# act2b4: Earth dot -> solar system from above (orbits) -> dive to Jupiter while it spins (sim time runs fast)
+#         -> Great Red Spot -> one continuous move out to Io with Jupiter behind it.
+# act2c4: Io (same state/time as the end of act2b4) -> Saturn.
+# Sim time is driven explicitly (setTime per frame from a second API connection), so playback is deterministic.
+import threading
+PLANET_TRAILS = ['MercuryTrail', 'VenusTrail', 'EarthTrail', 'MarsTrail', 'JupiterTrail', 'SaturnTrail', 'UranusTrail', 'NeptuneTrail']
+def trails(a):
+    for n in PLANET_TRAILS:
+        lua(f"openspace.setPropertyValueSingle('Scene.{n}.Renderable.Enabled', {'true' if a > 0.002 else 'false'})")
+        lua(f"openspace.setPropertyValueSingle('Scene.{n}.Renderable.Opacity', {a:.4f})")
+def j2000(utc):
+    lua(f"openspace.time.setTime('{utc}')"); time.sleep(0.4)
+    return float(c.lua("return openspace.time.currentTime()")['1'])
+def settime(t): lua(f"openspace.time.setTime({t!r})")
+def navR(anchor, pos, up, aim=None):
+    a = f", Aim='{aim}'" if aim else ""
+    return f"{{Anchor='{anchor}'{a}, ReferenceFrame='Root', Position={v(pos)}, Up={v(up)}}}"
+def unit(x): x = np.asarray(x, float); return x / np.linalg.norm(x)
+def slerp(a, b, s):
+    a, b = unit(a), unit(b); om = math.acos(np.clip(a @ b, -1, 1))
+    if om < 1e-6: return a
+    return (math.sin((1 - s) * om) * a + math.sin(s * om) * b) / math.sin(om)
+
+class Clock:
+    """sets sim time = T(real seconds since start) at 60 Hz on its own connection"""
+    def __init__(self, T): self.T, self.run = T, True; self.c2 = OS()
+    def start(self):
+        self.t0 = time.time(); self.th = threading.Thread(target=self.loop, daemon=True); self.th.start()
+    def loop(self):
+        while self.run:
+            self.c2.lua(f"openspace.time.setTime({self.T(time.time() - self.t0)!r})", ret=False); time.sleep(1 / 60)
+    def stop(self): self.run = False; self.th.join()
+
+# segment lengths (real s): A path Earth->overview, B overview hold, C dive, D 80->6 RJ, E fill dome, F GRS, G GRS->Io, H Io
+SEG4 = dict(A=14, B=10, C=14, D=20, E=28, F=28, G=24, H=16)
+T_GRS = '2026 DEC 06 16:25:00'           # GRS just past the sub-solar point, Io near Jupiter's noon side (io-sun ~17 deg)
+RD, RE_, RF0 = 800.0, 300.0, 1.0           # spin rates: 800x = one Jupiter day per ~45 s
+def rate4(t, rB):
+    """sim seconds per real second. Fast only while we look at the whole solar system (B), paused for the dive path (C),
+    then a Jupiter day per ~2 min while it fills the dome, slowing to real time at the Great Red Spot."""
+    S = SEG4; a = S['A']; b = a + S['B']; cc = b + S['C']; d = cc + S['D']; e = d + S['E']; f = e + S['F']
+    if t < a: return 0.0
+    if t < b: return rB * ease((t - a) / 2.0) * (1 - ease((t - (b - 2.0)) / 2.0))
+    if t < cc: return 0.0
+    if t < d: return RD * ease((t - cc) / 4.0)
+    if t < e: return RD + (RE_ - RD) * ease((t - d) / S['E'])
+    if t < f: return RE_ + (RF0 - RE_) * ease((t - e) / (0.6 * S['F']))
+    return RF0
+def clock4(T0, Tf):
+    """returns T(t) with the rate scaled so T(end of F) == Tf exactly"""
+    S = SEG4; tf = sum(S[k] for k in 'ABCDEF'); tt = np.arange(0, sum(S.values()) + 5, 0.01)
+    def cum(rB):
+        r = np.array([rate4(x, rB) for x in tt]); return np.concatenate([[0], np.cumsum(0.5 * (r[1:] + r[:-1]) * 0.01)])
+    lo, hi = 300.0, 1e5
+    for _ in range(50):
+        m = 0.5 * (lo + hi); ct = cum(m); val = np.interp(tf, tt, ct)
+        if val < Tf - T0: lo = m
+        else: hi = m
+    ct = cum(0.5 * (lo + hi)); print("rB", 0.5 * (lo + hi))
+    return lambda t: T0 + float(np.interp(t, tt, ct))
+
+def act2a_end():
+    """the final nav state of act2a at its time (Earth a dot), to start act2b4 exactly there"""
+    slon, slat = sun_lonlat('Earth'); tlat, tlon = -5.0, slon - 45.0
+    dlon = ((tlon - CAM_LON + 180) % 360) - 180
+    return nav('Earth', sph(tlat, CAM_LON + dlon, 4e9), Z)
+
+def geom4():
+    """everything that depends on planet positions, computed at the right sim times before recording"""
+    G = {}
+    G['T0'] = j2000('2026 DEC 05 03:00:00'); G['earth'] = act2a_end()
+    G['Tf'] = j2000(T_GRS); Rf = wr('Jupiter'); G['Rf'] = Rf; G['axis'] = Rf.T @ np.array(Z, float)
+    # ecliptic normal from Earth's motion
+    e1 = wp('Earth') - wp('Sun'); j2000('2026 DEC 15 16:25:00'); e2 = wp('Earth') - wp('Sun'); n = unit(np.cross(e1, e2))
+    G['n'] = n
+    settime(G['Tf']); time.sleep(0.4)
+    # Io end view at Tf + G + H: Io body frame, camera beyond Io on the sunlit side (sun ~lon 162 in Io frame)
+    G['io_sunlon'] = sun_lonlat('Io')[0]
+    return G
+
+def act2b4():
+    G = geom4(); S = SEG4; T = clock4(G['T0'], G['Tf']); Rf, n, ax = G['Rf'], G['n'], G['axis']
+    lua("openspace.time.setPause(true)"); settime(G['T0']); time.sleep(1); surveys(0); trails(0)
+    # overview: Sun-centred, 6.5e11 m out, 72 deg above the ecliptic; Jupiter's side of the system at the top of the view
+    J0, S0 = wp('Jupiter'), wp('Sun'); hs = unit((J0 - S0) - ((J0 - S0) @ n) * n)
+    def overn(s):   # slow drift: swing 10 deg around the vertical and ease in a little
+        ang = math.radians(-5 + 10 * s); h2 = hs * math.cos(ang) + np.cross(n, hs) * math.sin(ang)
+        el = math.radians(72); d = 6.5e11 * (1 - 0.08 * s)
+        return d * (math.cos(el) * -h2 + math.sin(el) * n), h2
+    dD = Rf.T @ np.array(sph(GRS_LAT, GRS_LON - 30, 1.0))
+    def jr(lon, r): return Rf.T @ np.array(sph(GRS_LAT, lon, r))
+    for nn in PLANET_TRAILS:
+        lua(f"openspace.setPropertyValueSingle('Scene.{nn}.Renderable.Appearance.LineWidth', 5.0)")
+        lua(f"openspace.setPropertyValueSingle('Scene.{nn}.Renderable.Appearance.EnableFade', false)")
+    lua(f"openspace.navigation.setNavigationState({G['earth']})"); time.sleep(3)
+    lua("openspace.sessionRecording.startRecording()"); time.sleep(0.3)
+    ck = Clock(T); ck.start()
+    # A: path from the Earth dot up and out to the overview (time paused); orbits fade in
+    p0, u0 = overn(0)
+    lua(f"openspace.pathnavigation.createPath({{TargetType='NavigationState', NavigationState={navR('Sun', p0, u0)}, Duration={S['A']}}})")
+    t0 = time.time()
+    while time.time() - t0 < S['A'] + 0.3:
+        trails(ease((time.time() - t0 - 4) / 8)); time.sleep(0.25)
+    trails(1)
+    # B: hold over the solar system with a slow drift; sim time races (inner planets creep along their orbits)
+    stream(S['B'], lambda s: navR('Sun', *overn(s)))
+    # C: dive to Jupiter (camera path, time paused); orbits fade out on the way
+    lua(f"openspace.pathnavigation.createPath({{TargetType='NavigationState', NavigationState={navR('Jupiter', dD * 80 * RJ, ax)}, Duration={S['C']}}})")
+    t0 = time.time()
+    while time.time() - t0 < S['C'] + 0.3:
+        trails(1 - ease((time.time() - t0) / (0.4 * S['C']))); time.sleep(0.25)
+    trails(0)
+    # D/E/F: as rough 3 but in a fixed (non-rotating) frame, so Jupiter visibly spins underneath; the GRS arrives at the end
+    stream(S['D'], lambda s: navR('Jupiter', jr(GRS_LON - 30, RJ * 80 * (6 / 80) ** ease(s)), ax))
+    stream(S['E'], lambda s: navR('Jupiter', jr(GRS_LON - 30 + 22 * ease(s), RJ * 6 * (2.4 / 6) ** ease(s)), ax))
+    stream(S['F'], lambda s: navR('Jupiter', jr(GRS_LON - 8 + 8 * ease(s), RJ * 2.4 * (1.3 / 2.4) ** ease(s)), ax))
+    # G: one continuous move from the GRS back out to just behind Io (sunward side), always facing Jupiter.
+    #    The radius grows early and the direction swings late, so the camera crosses Io's orbit well away from Io
+    #    and Io then slides in from the edge of the dome to sit in front of Jupiter.
+    def io_rel(): return wp('Io') - wp('Jupiter')
+    def io_cam(r_io, a_deg):
+        u = unit(io_rel()); sdir = unit(wp('Sun') - wp('Jupiter')); w = unit(sdir - (sdir @ u) * u)
+        a = math.radians(a_deg); return io_rel() + r_io * RIO * (math.cos(a) * u + math.sin(a) * w)
+    pg = jr(GRS_LON, 1.3 * RJ); rg = np.linalg.norm(pg)
+    def gmove(s):
+        tgt = io_cam(9, 12); rt = np.linalg.norm(tgt)
+        r = rg * (rt / rg) ** ease(min(1, s / 0.6)); d = slerp(pg, tgt, ease(max(0, (s - 0.15) / 0.85)))
+        return navR('Jupiter', d * r, ax)
+    stream(S['G'], gmove)
+    # H: drift in toward Io (9 -> 5 Io radii)
+    #    (anchored on Io, still aimed at Jupiter: anchoring on far-away Jupiter breaks Io's globe rendering up close)
+    def hio(s): return navR('Io', io_cam(9 * (5 / 9) ** ease(s), 12 - 3 * ease(s)) - io_rel(), ax, aim='Jupiter')
+    stream(S['H'], hio)
+    ck.stop()
+    cam = io_cam(5, 9)
+    print("act2b4 end time", c.lua("return openspace.time.UTC()")['1'])
+    open('/home/echickle/opt/openspace/act2b4_end.txt', 'w').write(repr(float(c.lua("return openspace.time.currentTime()")['1'])) + "\n" + " ".join(repr(float(x)) for x in ax) + "\n")
+
+def act2c4():
+    """Io in front of Jupiter (exactly where act2b4 ends) -> Saturn"""
+    L = open('/home/echickle/opt/openspace/act2b4_end.txt').read().split("\n")
+    tend = float(L[0]); ax = np.array([float(x) for x in L[1].split()])
+    lua("openspace.time.setPause(true)"); settime(tend); time.sleep(1); surveys(0)
+    io = wp('Io') - wp('Jupiter'); u = unit(io); sdir = unit(wp('Sun') - wp('Jupiter')); w = unit(sdir - (sdir @ u) * u)
+    a = math.radians(9); cam = io + 5 * RIO * (math.cos(a) * u + math.sin(a) * w)
+    lua(f"openspace.navigation.setNavigationState({navR('Io', cam - io, ax, aim='Jupiter')})"); time.sleep(3)
+    lua("openspace.sessionRecording.startRecording()"); time.sleep(0.3)
+    time.sleep(3)
+    RS = 58232e3
+    slon, slat = sun_lonlat('Saturn')
+    clat = -25.0 if slat < 0 else 25.0
+    def sat(s): return nav('Saturn', sph(clat * (1 - 0.25 * ease(s)), slon + 35 - 20 * ease(s), RS * 4.0 * (2.6 / 4.0) ** ease(s)), Z)
+    path(sat(0), 12)
+    stream(15, sat)
+
 if __name__ == "__main__":
     act, rec = sys.argv[1], sys.argv[2]
-    {"act2a": act2a, "act2b": act2b, "act2c": act2c, "act3a": act3a, "act3b": act3b}[act]()
+    {"act2a": act2a, "act2b": act2b, "act2c": act2c, "act3a": act3a, "act3b": act3b, "act2b4": act2b4, "act2c4": act2c4}[act]()
     time.sleep(0.5)
     lua(f"openspace.sessionRecording.stopRecording('{rec}', 'Ascii', true)")
     time.sleep(1)

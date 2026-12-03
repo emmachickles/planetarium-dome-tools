@@ -7,6 +7,7 @@ One continuous ~11.5 min looping fulldome show, played like a show for someone l
 - Storyboard: `outputs/winter_ball/show/STORYBOARD.md`
 - Host lines: `outputs/winter_ball/show/HOST_SCRIPT.md`
 - Contact sheet of rough cut 1: `outputs/winter_ball/show/show_rough1_contact.jpg`
+- Rough cut 4 (Dec 2 night, 11:52): Act II Jupiter section rebuilt (`perform.py` act2b4/act2c4, `compose_show.py --r4`): solar-system overview with orbit trails after leaving Earth, a dive to Jupiter while it spins (sim time driven per frame by a `Clock` thread so playback is deterministic), and one continuous camera move from the Great Red Spot out to Io. Chain: `winter_ball/show/rough4_chain.sh` then `rough4_finish.sh`. Gotcha: anchoring the camera on far-away Jupiter breaks Io's globe rendering up close; anchor on Io with `Aim='Jupiter'`.
 
 Two outputs, `show_clean*.mp4` (no text, for a live host) and `show_captioned*.mp4`. The videos are too big for git (~1.8 GB each), so they are shared separately.
 
