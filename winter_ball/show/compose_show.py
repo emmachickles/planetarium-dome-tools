@@ -7,13 +7,14 @@ from multiprocessing import Pool
 import numpy as np, cv2
 sys.path.insert(0, "/home/echickle/projects/planetarium-dome-tools/winter_ball")
 import domesky as ds
-FPS = 30; S = 2048
-ST = "/home/echickle/opt/stellarium/scratch/show"
-OSF = "/home/echickle/opt/openspace/frames"
-MET = "/home/echickle/opt/stellarium/scratch/show/meteors"          # PNGs extracted from the meteor layer
+X = 2 if "--fps60" in sys.argv else 1   # rough cut 5: native 60 fps layers (Stellarium show60/, OpenSpace frames60/)
+FPS = 30 * X; S = 2048
+ST = "/home/echickle/opt/stellarium/scratch/show" + ("60" if X == 2 else "")
+OSF = "/home/echickle/opt/openspace/frames" + ("60" if X == 2 else "")
+MET = "/home/echickle/opt/stellarium/scratch/show/meteors"             # PNGs extracted from the meteor layer
 OUT = "/home/echickle/projects/planetarium-dome-tools/outputs/winter_ball/show"
 FF = "/home/echickle/miniforge3-fresh/envs/tts-local/bin/ffmpeg"
-XF = 60                                                             # crossfade length between parts (frames)
+XF = 60 * X                                                             # crossfade length between parts (frames)
 
 def rd(path):
     im = cv2.imread(path, cv2.IMREAD_COLOR)
@@ -24,20 +25,20 @@ def st(p, f): return rd(f"{ST}/{p}/f{f:05d}.png")
 def sm(x, a, b): t = np.clip((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t)
 
 # ---------------- Act I (Stellarium, global frames 0..6599) ----------------
-A1 = 6600
+A1 = 6600 * X
 def act1(f):
-    if f < 2400: return st("city", f)
-    if f < 3900:
-        w = sm(f, 2700, 3600)
+    if f < 2400 * X: return st("city", f)
+    if f < 3900 * X:
+        w = sm(f, 2700 * X, 3600 * X)
         return st("city", f) * (1 - w) + st("dark", f) * w if 0 < w < 1 else st("dark" if w >= 1 else "city", f)
-    if f < 5400:
-        v = sm(f, 3900, 4200) * (1 - sm(f, 5100, 5399))
+    if f < 5400 * X:
+        v = sm(f, 3900 * X, 4200 * X) * (1 - sm(f, 5100 * X, 5399 * X))
         return st("dark", f) * (1 - v) + st("lines", f) * v
-    m = f - 5400
+    m = f - 5400 * X
     base = st("dark2", f)
-    mp = f"{MET}/f{m + 300:05d}.png"                     # skip the meteor layer's first 10 s
+    mp = f"{MET}/f{m // X + 300:05d}.png"                # skip the meteor layer's first 10 s (30 fps layer: each frame held X times)
     if os.path.exists(mp):
-        base = np.clip(base + rd(mp) * sm(m, 0, 60), 0, 1)
+        base = np.clip(base + rd(mp) * sm(m, 0, 60 * X), 0, 1)
     return base
 
 # ---------------- OpenSpace parts ----------------
@@ -129,7 +130,7 @@ def frame(gk):
                 img = img * (1 - w) + x * w
     if img is None: img = np.zeros((S, S, 3), np.float32)
     g = gk / FPS
-    img = img * (sm(gk, 0, 45) * (1 - sm(gk, TOT - 60, TOT - 1)))          # fade in at start, out at loop end
+    img = img * (sm(gk, 0, 45 * X) * (1 - sm(gk, TOT - 60 * X, TOT - 1)))          # fade in at start, out at loop end
     clean = (np.clip(img, 0, 1) * 255).astype(np.uint8)
     cap = img.copy()
     for a, b, lines, cols, sizes in CAPS:
@@ -142,14 +143,14 @@ def frame(gk):
 def enc(path):
     return subprocess.Popen([FF, "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "bgr24", "-s", f"{S}x{S}",
                              "-r", str(FPS), "-i", "-", "-c:v", "libx264", "-preset", "medium", "-crf", "17",
-                             "-profile:v", "high", "-level", "5.1", "-pix_fmt", "yuv420p", "-g", "30",
+                             "-profile:v", "high", "-level", "5.1" if X == 1 else "5.2", "-pix_fmt", "yuv420p", "-g", str(FPS),
                              "-movflags", "+faststart", path], stdin=subprocess.PIPE)
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--acts", default="1,2,3"); ap.add_argument("--start", type=float, default=0)
     ap.add_argument("--dur", type=float, default=0); ap.add_argument("--workers", type=int, default=12)
-    ap.add_argument("--tag", default=""); ap.add_argument("--r4", action="store_true")
+    ap.add_argument("--tag", default=""); ap.add_argument("--r4", action="store_true"); ap.add_argument("--fps60", action="store_true")
     a = ap.parse_args()
     acts = [int(x) for x in a.acts.split(",")]
     TL, STARTS, TOT = build_timeline(acts)

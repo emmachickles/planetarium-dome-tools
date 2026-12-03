@@ -10,6 +10,7 @@ Time (UTC, Dec 4-5 2026; EST = UTC-5), piecewise linear in f:
   f 3900 -> 5400 : 00:30 -> 03:00  (Orion, Taurus, Gemini; 7:30-10 pm EST)
   f 5400 -> 6600 : 03:00 -> 04:30  (Geminids; sky matches the meteor layer radiant to ~30 min)
 """
+import os
 KNOTS = [(0, "2026-12-04T21:00:00"), (1200, "2026-12-04T21:45:00"), (2400, "2026-12-04T22:30:00"),
          (3900, "2026-12-05T00:30:00"), (5400, "2026-12-05T03:00:00"),
          (6600, "2026-12-05T04:30:00")]
@@ -37,8 +38,11 @@ ConstellationMgr.selectConstellation("Orion"); ConstellationMgr.selectConstellat
 ConstellationMgr.setFlagLines(true); ConstellationMgr.setFlagLabels(true); ConstellationMgr.setFlagArt(true);
 ConstellationMgr.setArtIntensity(0.35); ConstellationMgr.setFontSize(34);"""),
 }
+X = int(os.environ.get("FPSX", "1"))          # 2 -> native 60 fps (rough cut 5): every frame index doubled
+OUT = "show" if X == 1 else f"show{30 * X}"
 def script(name, f0, f1, setup):
-    knots = ",".join(f'[{f},"{t}"]' for f, t in KNOTS)
+    knots = ",".join(f'[{f * X},"{t}"]' for f, t in KNOTS)
+    f0, f1 = f0 * X, f1 * X
     return f"""// act1 pass {name}: frames {f0}..{f1-1}
 try {{
 {COMMON}
@@ -47,19 +51,18 @@ var K = [{knots}]; var J = [];
 for (var k = 0; k < K.length; k++) {{ core.setDate(K[k][1], "utc"); J.push(core.getJDay()); }}
 function jd(f) {{ for (var k = 0; k < K.length - 1; k++) if (f <= K[k+1][0]) return J[k] + (J[k+1]-J[k]) * (f-K[k][0]) / (K[k+1][0]-K[k][0]); return J[J.length-1]; }}
 core.setJDay(jd({f0})); core.wait(4);
-var D = "/home/echickle/opt/stellarium/scratch/show/{name}/";
+var D = "/home/echickle/opt/stellarium/scratch/{OUT}/{name}/";
 for (var f = {f0}; f < {f1}; f++) {{
   core.setJDay(jd(f)); core.wait(0.02);
   var s = "" + f; while (s.length < 5) s = "0" + s;
   core.screenshot("f" + s, false, D, true, "png");
-  if (f % 300 == 0) core.output("frame " + f + " " + core.getDate());
+  if (f % (300 * {X}) == 0) core.output("frame " + f + " " + core.getDate());
 }}
 core.output("DONE");
 }} catch (e) {{ core.output("ERR " + e); }}
 core.quitStellarium();
 """
-import os
 for n, (f0, f1, setup) in PASSES.items():
-    os.makedirs(f"/home/echickle/opt/stellarium/scratch/show/{n}", exist_ok=True)
-    open(f"/home/echickle/opt/stellarium/scripts/act1_{n}.ssc", "w").write(script(n, f0, f1, setup))
+    os.makedirs(f"/home/echickle/opt/stellarium/scratch/{OUT}/{n}", exist_ok=True)
+    open(f"/home/echickle/opt/stellarium/scripts/act1_{n}" + ("" if X == 1 else f"_{30 * X}") + ".ssc", "w").write(script(n, f0, f1, setup))
     print(n, f0, f1)
