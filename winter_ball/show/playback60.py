@@ -13,6 +13,11 @@ for n in ['2dF']:
 # act3a needs the Orion Nebula asset, which perform-time sessions added by hand (not in the default profile)
 for a in filter(None, os.environ.get('ASSETS', '').split(',')):
     c.lua(f"openspace.asset.add('{a}')", ret=False); time.sleep(20)
+# rough 6: look tweaks (stars, Milky Way dust, bigger galaxy points) applied before playback
+if os.environ.get('TWEAKS'):
+    for l in open(os.environ['TWEAKS']).read().splitlines():
+        if l.strip(): c.lua(l, ret=False)
+    time.sleep(3)
 # warm-up: play the prelude + first 0.3 s in real time (no screenshots), so the camera sits at the first
 # pose with the right sim time while globe/planet textures load (otherwise the first frames show grey planets).
 # WARM_S=999 plays the whole part once first (act3a: the Orion Nebula model only loads once visited)

@@ -10,7 +10,7 @@ import domesky as ds
 X = 2 if "--fps60" in sys.argv else 1   # rough cut 5: native 60 fps layers (Stellarium show60/, OpenSpace frames60/)
 FPS = 30 * X; S = 2048
 ST = "/home/echickle/opt/stellarium/scratch/show" + ("60" if X == 2 else "")
-OSF = "/home/echickle/opt/openspace/frames" + ("60" if X == 2 else "")
+OSF = "/home/echickle/opt/openspace/frames" + ("60" if X == 2 else "") + ("r6" if "--r6" in sys.argv else "")
 MET = "/home/echickle/opt/stellarium/scratch/show/meteors"             # PNGs extracted from the meteor layer
 OUT = "/home/echickle/projects/planetarium-dome-tools/outputs/winter_ball/show"
 FF = "/home/echickle/miniforge3-fresh/envs/tts-local/bin/ffmpeg"
@@ -41,6 +41,23 @@ def act1(f):
         base = np.clip(base + rd(mp) * sm(m, 0, 60 * X), 0, 1)
     return base
 
+# ---------------- Act 0 (rough 6): constellation tour from Stellarium stills ----------------
+A0S = 80.0; A0 = int(A0S * FPS); D0 = "/home/echickle/opt/stellarium/scratch/act0"
+HL0 = ["orion", "taurus", "gemini", "cma", "auriga", "perscas", "dipper"]; HL0_T0, HL0_DT = 12.0, 9.0
+_a0 = {}
+def act0(f):
+    if not _a0:
+        _a0["base"] = rd(f"{D0}/base.png"); b = _a0["base"]
+        _a0["art"] = np.clip(rd(f"{D0}/allart.png") - b, 0, 1)
+        for k in HL0: _a0[k] = np.clip(rd(f"{D0}/h_{k}.png") - b, 0, 1)
+    t = f / FPS; img = _a0["base"].copy()
+    hs = [sm(t, HL0_T0 + i * HL0_DT, HL0_T0 + i * HL0_DT + 1.5) * (1 - sm(t, HL0_T0 + (i + 1) * HL0_DT - 1.5, HL0_T0 + (i + 1) * HL0_DT)) for i in range(len(HL0))]
+    a = sm(t, 3, 10) * (1 - 0.4 * max(hs)) * (1 - sm(t, A0S - 7, A0S - 2))
+    img += 0.85 * a * _a0["art"]
+    for h, k in zip(hs, HL0):
+        if h > 0: img += 1.1 * h * _a0[k]
+    return img
+
 # ---------------- OpenSpace parts ----------------
 def osparts(names):
     parts = []
@@ -49,15 +66,17 @@ def osparts(names):
         if fs: parts.append((n, len(fs)))
     return parts
 
-R4 = "--r4" in sys.argv      # rough cut 4: solar-system overview, spinning Jupiter, continuous GRS -> Io (act2b4/act2c4)
+R4 = "--r4" in sys.argv or "--r6" in sys.argv
+R6 = "--r6" in sys.argv      # rough cut 6: constellation tour (act0), Earth/Saturn spin, closer Orion, slower cosmic web, look tweaks      # rough cut 4: solar-system overview, spinning Jupiter, continuous GRS -> Io (act2b4/act2c4)
 
 def build_timeline(acts):
     """list of (name, nframes, getter); consecutive parts overlap by XF frames (crossfade)"""
     T = []
+    if R6 and 1 in acts: T.append(("act0", A0, act0))
     if 1 in acts: T.append(("act1", A1, act1))
     names = []
-    if 2 in acts: names += ["act2a", "act2b4", "act2c4"] if R4 else ["act2a", "act2b", "act2c"]
-    if 3 in acts: names += ["act3a", "act3b"]
+    if 2 in acts: names += (["act2a6", "act2b4", "act2c6"] if R6 else ["act2a", "act2b4", "act2c4"]) if R4 else ["act2a", "act2b", "act2c"]
+    if 3 in acts: names += ["act3a6", "act3b6"] if R6 else ["act3a", "act3b"]
     for n, k in osparts(names):
         T.append((n, k, (lambda n: lambda f: rd(f"{OSF}/{n}/f{f:05d}.png"))(n)))
     starts, t = [], 0
@@ -70,8 +89,32 @@ GOLD, WHITE, BLUE = (255, 214, 140), (245, 245, 250), (170, 205, 255)
 def caption_list(T, starts):
     s0 = {n: starts[i] / FPS for i, (n, k, g) in enumerate(T)}
     C = []
-    def add(part, a, b, lines, cols=None, sizes=None):
+    R6MAP = {"act2a": "act2a6", "act2c4": "act2c6", "act3a": "act3a6", "act3b": "act3b6"}
+    def m3b(t):   # act3b -> act3b6 time (out 40->52 s, edge 25->32 s)
+        if t <= 40: return t
+        if t <= 80: return 40 + (t - 40) * 1.3
+        if t <= 105: return 92 + (t - 80) * 1.28
+        return t + 37
+    def add(part, a, b, lines, cols=None, sizes=None, r6=False):
+        if R6 and not r6:
+            if part == "act1" and a == 2: return                       # title moves to act0
+            if part == "act3a" and a == 61: a, b = 60, 80              # glide is 26 s now
+            if part == "act3b": a, b = m3b(a), m3b(b)
+            part = R6MAP.get(part, part)
         if part in s0: C.append((s0[part] + a, s0[part] + b, lines, cols or [WHITE] * len(lines), sizes or [104] * len(lines)))
+    if R6:
+        add("act0", 1, 10, ["Under the Geminids", "MIT Astrophysics Winter Ball"], [WHITE, GOLD], [128, 88], r6=True)
+        for i, (l1, l2) in enumerate([("Orion the Hunter", "look for his belt: three stars in a row"),
+                                      ("Taurus the Bull", "with the Pleiades star cluster"),
+                                      ("Gemini the Twins", "Castor and Pollux"),
+                                      ("Canis Major, the Great Dog", "Sirius: the brightest star at night"),
+                                      ("Auriga the Charioteer", "and bright yellow Capella"),
+                                      ("Perseus and Cassiopeia", "the hero and the queen"),
+                                      ("The Big Dipper", "its pointer stars lead to Polaris")]):
+            a = HL0_T0 + i * HL0_DT + 0.8
+            add("act0", a, a + 7.6, [l1, l2], [BLUE, WHITE], [110, 84], r6=True)
+        add("act1", 2, 11, ["Earlier this evening..."], [GOLD], [110], r6=True)
+        add("act3a6", 84, 99, ["Glowing gas, lit by", "the newborn stars inside it"], [WHITE, GOLD], r6=True)
     add("act1", 2, 12, ["Under the Geminids", "MIT Astrophysics Winter Ball"], [WHITE, GOLD], [128, 88])
     add("act1", 14, 36, ["Sunset over the Charles River", "MIT to the north, Boston to the south"], [WHITE, GOLD], [104, 84])
     add("act1", 46, 74, ["The first 'star' tonight", "is a planet: Saturn"], [WHITE, GOLD])
@@ -110,7 +153,12 @@ def cap_bb(lines, cols, sizes):
     key = (tuple(lines),)
     if key not in _cache:
         im = ds.text_image(lines, sizes=sizes, colors=cols)
-        _cache[key] = DOME.billboard(im, 30.0, 0.0, 62.0)
+        if R6:   # keep the rendered cap height >= ~60 px on the dome: width-dependent panel FOV, capped at 92 deg
+            hf = float(np.clip(im.size[0] * 0.09, 44.0, 100.0))
+            alt = {"Orion the Hunter": 24.0, "Canis Major, the Great Dog": 47.0}.get(lines[0], 34.0)   # keep clear of the figure
+            _cache[key] = DOME.billboard(im, alt, 0.0, hf)
+        else:
+            _cache[key] = DOME.billboard(im, 30.0, 0.0, 62.0)
     return _cache[key]
 
 def init():
@@ -131,6 +179,8 @@ def frame(gk):
     if img is None: img = np.zeros((S, S, 3), np.float32)
     g = gk / FPS
     img = img * (sm(gk, 0, 45 * X) * (1 - sm(gk, TOT - 60 * X, TOT - 1)))          # fade in at start, out at loop end
+    if R6:   # +-1 LSB triangular dither: no banding in the sunset gradients
+        rg = np.random.default_rng(gk); img = img + (rg.random(img.shape[:2], np.float32) - rg.random(img.shape[:2], np.float32))[..., None] / 255.0
     clean = (np.clip(img, 0, 1) * 255).astype(np.uint8)
     cap = img.copy()
     for a, b, lines, cols, sizes in CAPS:
@@ -150,7 +200,7 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--acts", default="1,2,3"); ap.add_argument("--start", type=float, default=0)
     ap.add_argument("--dur", type=float, default=0); ap.add_argument("--workers", type=int, default=12)
-    ap.add_argument("--tag", default=""); ap.add_argument("--r4", action="store_true"); ap.add_argument("--fps60", action="store_true")
+    ap.add_argument("--tag", default=""); ap.add_argument("--r4", action="store_true"); ap.add_argument("--fps60", action="store_true"); ap.add_argument("--r6", action="store_true")
     a = ap.parse_args()
     acts = [int(x) for x in a.acts.split(",")]
     TL, STARTS, TOT = build_timeline(acts)

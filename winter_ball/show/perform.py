@@ -322,9 +322,115 @@ def act2c4():
     path(sat(0), 12)
     stream(15, sat)
 
+
+# ======================= rough cut 6 (Dec 3 evening) =======================
+# Emma: "include rotation of whatever object you zoom on"; "see the gas and structure and many stars".
+# Sim time runs (eased) while we leave Earth and while we fly to Saturn; the camera is held in a frame frozen at
+# the start time (ReferenceFrame Root), so the planet visibly turns underneath. Io is left as is (tidally locked).
+def ramp_clock(T0, segs):
+    """segs: list of (t_start, t_end, rate) in real s; rate eased in/out over 3 s at each end -> Clock T(t)"""
+    tt = np.arange(0, max(b for a, b, r in segs) + 30, 0.01); rr = np.zeros_like(tt)
+    for a, b, r in segs:
+        rr += r * np.array([ease((x - a) / 3.0) * (1 - ease((x - (b - 3.0)) / 3.0)) if a <= x <= b else 0 for x in tt])
+    ct = np.concatenate([[0], np.cumsum(0.5 * (rr[1:] + rr[:-1]) * 0.01)])
+    return lambda t: T0 + float(np.interp(t, tt, ct))
+
+def act2a6():
+    """as act2a, but Earth turns (~1 rotation per 35 s) while we recede from it"""
+    T0 = j2000('2026 DEC 05 03:00:00'); lua("openspace.time.setPause(true)"); time.sleep(1); surveys(0)
+    Re = wr('Earth')                     # world -> Earth body frame at T0
+    slon, slat = sun_lonlat('Earth')
+    def s6(s):
+        alt = 300 * (2.0e6 / 300) ** ease(s)
+        pitch = math.pi * (1 - ease((s - 0.25) / 0.6))
+        return nav('Earth', sph(CAM_LAT, CAM_LON, RE + alt), north, pitch)
+    lua(f"openspace.navigation.setNavigationState({s6(0)})"); time.sleep(3)
+    lua("openspace.sessionRecording.startRecording()"); time.sleep(0.3)
+    ck = Clock(ramp_clock(T0, [(40.5, 82.0, 2500.0)])); ck.start()
+    stream(40, s6)
+    tlat, tlon = -5.0, slon - 45.0
+    dlon = ((tlon - CAM_LON + 180) % 360) - 180
+    def W(x): return Re.T @ np.array(x, float)
+    stream(30, lambda s: navR('Earth', W(sph(CAM_LAT + (tlat - CAM_LAT) * ease(s), CAM_LON + dlon * ease(s),
+                                             (RE + 2.0e6) * (1.5e8 / (RE + 2.0e6)) ** ease(s))), W(Z)))
+    stream(10, lambda s: navR('Earth', W(sph(tlat, CAM_LON + dlon, 1.5e8 * (4e9 / 1.5e8) ** ease(s))), W(Z)))
+    ck.stop()
+
+def act2c6():
+    """as act2c4 (Io -> Saturn), but Saturn turns (~1 rotation per 30 s) during the approach"""
+    L = open('/home/echickle/opt/openspace/act2b4_end.txt').read().split("\n")
+    tend = float(L[0]); ax = np.array([float(x) for x in L[1].split()])
+    lua("openspace.time.setPause(true)"); settime(tend); time.sleep(1); surveys(0)
+    io = wp('Io') - wp('Jupiter'); u = unit(io); sdir = unit(wp('Sun') - wp('Jupiter')); w = unit(sdir - (sdir @ u) * u)
+    a = math.radians(9); cam = io + 5 * RIO * (math.cos(a) * u + math.sin(a) * w)
+    lua(f"openspace.navigation.setNavigationState({navR('Io', cam - io, ax, aim='Jupiter')})"); time.sleep(3)
+    Rs = wr('Saturn'); RS = 58232e3
+    slon, slat = sun_lonlat('Saturn'); clat = -25.0 if slat < 0 else 25.0
+    def W(x): return Rs.T @ np.array(x, float)
+    def sat(s): return navR('Saturn', W(sph(clat * (1 - 0.25 * ease(s)), slon + 35 - 20 * ease(s), RS * 4.0 * (2.6 / 4.0) ** ease(s))), W(Z))
+    lua("openspace.sessionRecording.startRecording()"); time.sleep(0.3)
+    ck = Clock(ramp_clock(tend, [(7.0, 34.0, 1300.0)])); ck.start()
+    time.sleep(3)
+    path(sat(0), 12)
+    stream(15, sat)
+    ck.stop()
+
+NEB = dict(amb=0.35, cam=0.9)
+def act3a6():
+    """as act3a, but the glide ends closer (1.25 pc) and we then orbit 35 deg around the nebula for parallax"""
+    lua("openspace.time.setPause(true)"); lua("openspace.time.setTime('2026 DEC 05 03:00:00')"); time.sleep(1)
+    surveys(0)
+    lua(f"openspace.setPropertyValueSingle('Scene.OrionNebulaModel.Renderable.AmbientIntensity', {NEB['amb']})")
+    lua(f"openspace.setPropertyValueSingle('Scene.OrionNebulaModel.Renderable.LightSources.Camera.Intensity', {NEB['cam']})")
+    d0 = [0.35, -0.6, 0.72]
+    def sun(s): r = 1.5e12 * (3e16 / 1.5e12) ** ease(s); return nav('Sun', [x * r for x in d0], Z)
+    lua(f"openspace.navigation.setNavigationState({sun(0)})"); time.sleep(3)
+    lua("openspace.sessionRecording.startRecording()"); time.sleep(0.3)
+    stream(35, sun)
+    for n in ['OrionNebulaProplydsModel', 'OrionNebulaShocksModel']:
+        lua(f"openspace.setPropertyValueSingle('Scene.{n}.Renderable.Enabled', false)")
+    o = wp('OrionNebulaModel'); su = wp('Sun'); u = (su - o) / np.linalg.norm(su - o)
+    ax = unit(np.cross(u, [0, 0, 1]))
+    def rot(x, ang):    # rotate x around ax
+        return x * math.cos(ang) + np.cross(ax, x) * math.sin(ang) + ax * (ax @ x) * (1 - math.cos(ang))
+    def ori_v(d, ang=0.0): return "{Anchor='OrionNebulaModel', Position=%s, Up={0,0,1}}" % v(rot(u, ang) * d * PC)   # anchor frame, as act3a
+    path(ori_v(40), 22)
+    stream(26, lambda s: ori_v(40 * (1.25 / 40) ** ease(s)))
+    stream(18, lambda s: ori_v(1.25 * (1.1 / 1.25) ** ease(s), math.radians(35) * ease(s)))
+
+def act3b6():
+    """as act3b, slower through the cosmic web (out 52 s, edge 32 s)"""
+    lua("openspace.time.setPause(true)"); lua("openspace.time.setTime('2026 DEC 05 03:00:00')"); time.sleep(1)
+    surveys(0)
+    def mw(s):
+        e = ease(s)
+        x = -8 * KPC * (1 - e) - 4 * KPC * e; z = 0.4 * KPC * (1 - e) + 22 * KPC * e
+        return nav('MilkyWayVolume', [x, 0.0, z], [1, 0, 0])
+    lua(f"openspace.navigation.setNavigationState({mw(0)})"); time.sleep(4)
+    lua("openspace.sessionRecording.startRecording()"); time.sleep(0.3)
+    stream(40, mw)
+    dirn = [-4 * KPC, 0.0, 22 * KPC]; r0 = math.sqrt(sum(x * x for x in dirn)); u = [x / r0 for x in dirn]
+    def out(s): r = r0 * (4e2 * MPC / r0) ** ease(s); return nav('MilkyWayVolume', [x * r for x in u], [1, 0, 0])
+    def fade(s):
+        r = r0 * (4e2 * MPC / r0) ** ease(s)
+        surveys(float(np.clip((math.log10(r) - math.log10(0.6 * MPC)) / (math.log10(6 * MPC) - math.log10(0.6 * MPC)), 0, 1)))
+    stream2(52, out, fade)
+    def edge(s): r = 4e2 * MPC * (3e3 / 4e2) ** ease(s); return nav('MilkyWayVolume', [x * r for x in u], [1, 0, 0])
+    stream(32, edge)
+    def back(s): r = 3e3 * MPC * (10 * KPC / (3e3 * MPC)) ** ease(s); return nav('MilkyWayVolume', [x * r for x in u], [1, 0, 0])
+    def unfade(s):
+        r = 3e3 * MPC * (10 * KPC / (3e3 * MPC)) ** ease(s)
+        surveys(float(np.clip((math.log10(r) - math.log10(0.6 * MPC)) / (math.log10(6 * MPC) - math.log10(0.6 * MPC)), 0, 1)))
+    stream2(18, back, unfade)
+    surveys(0)
+    home = nav('Earth', sph(CAM_LAT, CAM_LON, RE + 2.0e6), north)
+    path(home, 18)
+    stream(10, lambda s: nav('Earth', sph(CAM_LAT, CAM_LON, RE + 2.0e6 * (1 - 0.3 * ease(s))), north))
+
 if __name__ == "__main__":
     act, rec = sys.argv[1], sys.argv[2]
-    {"act2a": act2a, "act2b": act2b, "act2c": act2c, "act3a": act3a, "act3b": act3b, "act2b4": act2b4, "act2c4": act2c4}[act]()
+    {"act2a": act2a, "act2b": act2b, "act2c": act2c, "act3a": act3a, "act3b": act3b, "act2b4": act2b4, "act2c4": act2c4,
+     "act2a6": act2a6, "act2c6": act2c6, "act3a6": act3a6, "act3b6": act3b6}[act]()
     time.sleep(0.5)
     lua(f"openspace.sessionRecording.stopRecording('{rec}', 'Ascii', true)")
     time.sleep(1)

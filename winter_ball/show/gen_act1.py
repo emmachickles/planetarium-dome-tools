@@ -62,7 +62,8 @@ core.output("DONE");
 }} catch (e) {{ core.output("ERR " + e); }}
 core.quitStellarium();
 """
-for n, (f0, f1, setup) in PASSES.items():
-    os.makedirs(f"/home/echickle/opt/stellarium/scratch/{OUT}/{n}", exist_ok=True)
-    open(f"/home/echickle/opt/stellarium/scripts/act1_{n}" + ("" if X == 1 else f"_{30 * X}") + ".ssc", "w").write(script(n, f0, f1, setup))
-    print(n, f0, f1)
+if __name__ == "__main__":
+    for n, (f0, f1, setup) in PASSES.items():
+        os.makedirs(f"/home/echickle/opt/stellarium/scratch/{OUT}/{n}", exist_ok=True)
+        open(f"/home/echickle/opt/stellarium/scripts/act1_{n}" + ("" if X == 1 else f"_{30 * X}") + ".ssc", "w").write(script(n, f0, f1, setup))
+        print(n, f0, f1)
