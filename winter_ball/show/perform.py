@@ -398,6 +398,35 @@ def act3a6():
     stream(26, lambda s: ori_v(40 * (1.25 / 40) ** ease(s)))
     stream(18, lambda s: ori_v(1.25 * (1.1 / 1.25) ** ease(s), math.radians(35) * ease(s)))
 
+def act3a7():
+    """rough 6b: as act3a6, but the orbit starts during the glide and keeps going: ~90 deg round the nebula
+    (about celestial north, so Up stays valid), easing in from 1.25 to 1.0 pc, still moving at the end"""
+    lua("openspace.time.setPause(true)"); lua("openspace.time.setTime('2026 DEC 05 03:00:00')"); time.sleep(1)
+    surveys(0)
+    lua(f"openspace.setPropertyValueSingle('Scene.OrionNebulaModel.Renderable.AmbientIntensity', {NEB['amb']})")
+    lua(f"openspace.setPropertyValueSingle('Scene.OrionNebulaModel.Renderable.LightSources.Camera.Intensity', {NEB['cam']})")
+    d0 = [0.35, -0.6, 0.72]
+    def sun(s): r = 1.5e12 * (3e16 / 1.5e12) ** ease(s); return nav('Sun', [x * r for x in d0], Z)
+    lua(f"openspace.navigation.setNavigationState({sun(0)})"); time.sleep(3)
+    lua("openspace.sessionRecording.startRecording()"); time.sleep(0.3)
+    stream(35, sun)
+    for n in ['OrionNebulaProplydsModel', 'OrionNebulaShocksModel']:
+        lua(f"openspace.setPropertyValueSingle('Scene.{n}.Renderable.Enabled', false)")
+    o = wp('OrionNebulaModel'); su = wp('Sun'); u = (su - o) / np.linalg.norm(su - o)
+    def zrot(x, ang): ca, sa = math.cos(ang), math.sin(ang); return np.array([x[0] * ca - x[1] * sa, x[0] * sa + x[1] * ca, x[2]])
+    def R(t, a, b):     # integral of smoothstep((t-a)/(b-a)) dt: a speed that ramps up smoothly, then stays constant
+        if t <= a: return 0.0
+        if t >= b: return 0.5 * (b - a) + (t - b)
+        x = (t - a) / (b - a); return (b - a) * (x ** 3 - x ** 4 / 2)
+    W = math.radians(90) / R(44, 16, 30)            # 90 deg reached at the (trimmed) end of the part
+    def dist(t):
+        if t <= 26: return 40 * (1.25 / 40) ** ease(t / 26)
+        return 1.25 * (1.0 / 1.25) ** (R(t, 26, 32) / R(44, 26, 32))
+    def ori(t): return "{Anchor='OrionNebulaModel', ReferenceFrame='Root', Position=%s, Up={0,0,1}}" % v(zrot(u, W * R(t, 16, 30)) * dist(t) * PC)
+    path(ori(0), 22)
+    TT = 46.0                                       # 2 s longer than act3a6; compose trims to act3a6's frame count
+    stream(TT, lambda s: ori(s * TT))
+
 def act3b6():
     """as act3b, slower through the cosmic web (out 52 s, edge 32 s)"""
     lua("openspace.time.setPause(true)"); lua("openspace.time.setTime('2026 DEC 05 03:00:00')"); time.sleep(1)
@@ -430,7 +459,7 @@ def act3b6():
 if __name__ == "__main__":
     act, rec = sys.argv[1], sys.argv[2]
     {"act2a": act2a, "act2b": act2b, "act2c": act2c, "act3a": act3a, "act3b": act3b, "act2b4": act2b4, "act2c4": act2c4,
-     "act2a6": act2a6, "act2c6": act2c6, "act3a6": act3a6, "act3b6": act3b6}[act]()
+     "act2a6": act2a6, "act2c6": act2c6, "act3a6": act3a6, "act3a7": act3a7, "act3b6": act3b6}[act]()
     time.sleep(0.5)
     lua(f"openspace.sessionRecording.stopRecording('{rec}', 'Ascii', true)")
     time.sleep(1)

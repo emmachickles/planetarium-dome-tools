@@ -59,15 +59,28 @@ def act0(f):
     return img
 
 # ---------------- OpenSpace parts ----------------
+R6B = "--r6b" in sys.argv   # rough cut 6b: Orion Nebula part re-rendered with a 90 deg orbit (frames in act3a7, same length, same name)
+PDIR = {"act3a6": "act3a7"} if R6B else {}
 def osparts(names):
     parts = []
     for n in names:
-        fs = sorted(glob.glob(f"{OSF}/{n}/f*.png"))
+        fs = sorted(glob.glob(f"{OSF}/{PDIR.get(n, n)}/f*.png"))
         if fs: parts.append((n, len(fs)))
     return parts
 
 R4 = "--r4" in sys.argv or "--r6" in sys.argv
 R6 = "--r6" in sys.argv      # rough cut 6: constellation tour (act0), Earth/Saturn spin, closer Orion, slower cosmic web, look tweaks      # rough cut 4: solar-system overview, spinning Jupiter, continuous GRS -> Io (act2b4/act2c4)
+
+PB = 7.0   # rough 6: seconds of "pull back" at the end of the Orion Nebula part (replaces the hard nebula -> Milky Way change)
+def pullback(im, f, k):
+    """last PB s of act3a6: the nebula shrinks toward the dome centre (as if flying away) and fades, so the Milky Way rises out of the dark"""
+    L = int(PB * FPS); f0 = k - L
+    if f < f0: return im
+    u = sm(f, f0, k - 1)
+    sc = 1.0 / (1.0 + 5.0 * u)
+    n = max(2, int(round(S * sc))); o = (S - n) // 2
+    z = np.zeros_like(im); z[o:o + n, o:o + n] = cv2.resize(im, (n, n), interpolation=cv2.INTER_AREA)
+    return z * (1.0 - 0.9 * sm(f, f0 + 0.45 * L, k - 1))
 
 def build_timeline(acts):
     """list of (name, nframes, getter); consecutive parts overlap by XF frames (crossfade)"""
@@ -78,7 +91,10 @@ def build_timeline(acts):
     if 2 in acts: names += (["act2a6", "act2b4", "act2c6"] if R6 else ["act2a", "act2b4", "act2c4"]) if R4 else ["act2a", "act2b", "act2c"]
     if 3 in acts: names += ["act3a6", "act3b6"] if R6 else ["act3a", "act3b"]
     for n, k in osparts(names):
-        T.append((n, k, (lambda n: lambda f: rd(f"{OSF}/{n}/f{f:05d}.png"))(n)))
+        g = (lambda d: lambda f: rd(f"{OSF}/{d}/f{f:05d}.png"))(PDIR.get(n, n))
+        if R6 and n == "act3a6": g = (lambda g, k: lambda f: pullback(g(f), f, k))(g, k)
+        if R6 and n == "act3b6": g = (lambda g: lambda f: g(f) * (0.15 + 0.85 * sm(f, 0, 3.5 * FPS)) if f < 3.5 * FPS else g(f))(g)
+        T.append((n, k, g))
     starts, t = [], 0
     for i, (n, k, g) in enumerate(T):
         starts.append(t); t += k - (XF if i < len(T) - 1 else 0)
@@ -200,7 +216,7 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--acts", default="1,2,3"); ap.add_argument("--start", type=float, default=0)
     ap.add_argument("--dur", type=float, default=0); ap.add_argument("--workers", type=int, default=12)
-    ap.add_argument("--tag", default=""); ap.add_argument("--r4", action="store_true"); ap.add_argument("--fps60", action="store_true"); ap.add_argument("--r6", action="store_true")
+    ap.add_argument("--tag", default=""); ap.add_argument("--r4", action="store_true"); ap.add_argument("--fps60", action="store_true"); ap.add_argument("--r6", action="store_true"); ap.add_argument("--r6b", action="store_true")
     a = ap.parse_args()
     acts = [int(x) for x in a.acts.split(",")]
     TL, STARTS, TOT = build_timeline(acts)
